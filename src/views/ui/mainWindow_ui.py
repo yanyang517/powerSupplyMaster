@@ -5,7 +5,7 @@
 必须同步检查这些引用。界面不再由 Qt Designer 或 uic 生成。
 """
 
-from PySide6.QtCore import QCoreApplication, QMetaObject, QRect, QSize, Qt
+from PySide6.QtCore import QCoreApplication, QMetaObject, QSize, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -287,22 +287,28 @@ class Ui_MainWindow:
         self.tab_wave.setObjectName("tab_wave")
         self.verticalLayout_7 = QVBoxLayout(self.tab_wave)
         self.verticalLayout_7.setObjectName("verticalLayout_7")
+        self.verticalLayout_7.setContentsMargins(12, 12, 12, 12)
+        self.verticalLayout_7.setSpacing(8)
         self.groupBox_8 = QGroupBox(self.tab_wave)
         self.groupBox_8.setObjectName("groupBox_8")
         self.groupBox_8.setCheckable(True)
         self.groupBox_8.setChecked(False)
-        self.verticalLayout_7.addWidget(self.groupBox_8)
+        self.verticalLayout_7.addWidget(self.groupBox_8, 1)
         self.tabWidget.addTab(self.tab_wave, "")
 
     def _build_client_tab(self):
         self.tab_client = QWidget()
         self.tab_client.setObjectName("tab_client")
+        self.verticalLayout_client = QVBoxLayout(self.tab_client)
+        self.verticalLayout_client.setObjectName("verticalLayout_client")
+        self.verticalLayout_client.setContentsMargins(12, 12, 12, 12)
+        self.verticalLayout_client.setSpacing(8)
         self.groupBox_9 = QGroupBox(self.tab_client)
         self.groupBox_9.setObjectName("groupBox_9")
-        self.groupBox_9.setGeometry(QRect(80, 190, 371, 141))
         self.groupBox_10 = QGroupBox(self.tab_client)
         self.groupBox_10.setObjectName("groupBox_10")
-        self.groupBox_10.setGeometry(QRect(110, 50, 311, 80))
+        self.verticalLayout_client.addWidget(self.groupBox_10)
+        self.verticalLayout_client.addWidget(self.groupBox_9, 1)
         self.tabWidget.addTab(self.tab_client, "")
 
     def _build_floating_tab(self):
@@ -310,19 +316,27 @@ class Ui_MainWindow:
         self.tab_floating.setObjectName("tab_floating")
         self.verticalLayout_8 = QVBoxLayout(self.tab_floating)
         self.verticalLayout_8.setObjectName("verticalLayout_8")
+        self.verticalLayout_8.setContentsMargins(12, 12, 12, 12)
+        self.verticalLayout_8.setSpacing(8)
         self.groupBox_5 = QGroupBox(self.tab_floating)
         self.groupBox_5.setObjectName("groupBox_5")
         self.groupBox_5.setCheckable(True)
         self.groupBox_5.setChecked(False)
         self.verticalLayout_9 = QVBoxLayout(self.groupBox_5)
         self.verticalLayout_9.setObjectName("verticalLayout_9")
+        self.verticalLayout_9.setContentsMargins(8, 8, 8, 8)
+        self.verticalLayout_9.setSpacing(8)
 
         self.horizontalLayout_9 = QHBoxLayout()
         self.horizontalLayout_9.setObjectName("horizontalLayout_9")
+        self.horizontalLayout_9.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_9.setSpacing(8)
         self.groupBox_6 = QGroupBox(self.groupBox_5)
         self.groupBox_6.setObjectName("groupBox_6")
         self.formLayout_7 = QFormLayout(self.groupBox_6)
         self.formLayout_7.setObjectName("formLayout_7")
+        self.formLayout_7.setContentsMargins(8, 8, 8, 8)
+        self.formLayout_7.setSpacing(8)
         self.label_6 = QLabel(self.groupBox_6)
         self.label_6.setObjectName("label_6")
         self.formLayout_7.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_6)
@@ -335,12 +349,14 @@ class Ui_MainWindow:
         self.pushButton_8 = QPushButton(self.groupBox_6)
         self.pushButton_8.setObjectName("pushButton_8")
         self.formLayout_7.setWidget(0, QFormLayout.ItemRole.FieldRole, self.pushButton_8)
-        self.horizontalLayout_9.addWidget(self.groupBox_6)
+        self.horizontalLayout_9.addWidget(self.groupBox_6, 1)
 
         self.groupBox_7 = QGroupBox(self.groupBox_5)
         self.groupBox_7.setObjectName("groupBox_7")
         self.formLayout_9 = QFormLayout(self.groupBox_7)
         self.formLayout_9.setObjectName("formLayout_9")
+        self.formLayout_9.setContentsMargins(8, 8, 8, 8)
+        self.formLayout_9.setSpacing(8)
         self.label_15 = QLabel(self.groupBox_7)
         self.label_15.setObjectName("label_15")
         self.formLayout_9.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_15)
@@ -353,16 +369,21 @@ class Ui_MainWindow:
         self.pushButton_5 = QPushButton(self.groupBox_7)
         self.pushButton_5.setObjectName("pushButton_5")
         self.formLayout_9.setWidget(0, QFormLayout.ItemRole.FieldRole, self.pushButton_5)
-        self.horizontalLayout_9.addWidget(self.groupBox_7)
+        self.horizontalLayout_9.addWidget(self.groupBox_7, 1)
         self.verticalLayout_9.addLayout(self.horizontalLayout_9)
 
         self.horizontalLayout_10 = QHBoxLayout()
         self.horizontalLayout_10.setObjectName("horizontalLayout_10")
-        self.horizontalLayout_10.setContentsMargins(10, -1, -1, -1)
+        self.horizontalLayout_10.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_10.setSpacing(8)
         self.verticalLayout = QVBoxLayout()
         self.verticalLayout.setObjectName("verticalLayout")
+        self.verticalLayout.setContentsMargins(0, 0, 0, 0)
+        self.verticalLayout.setSpacing(8)
         self.formLayout_8 = QFormLayout()
         self.formLayout_8.setObjectName("formLayout_8")
+        self.formLayout_8.setContentsMargins(0, 0, 0, 0)
+        self.formLayout_8.setSpacing(8)
         self.label_17 = QLabel(self.groupBox_5)
         self.label_17.setObjectName("label_17")
         self.formLayout_8.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_17)
@@ -381,6 +402,8 @@ class Ui_MainWindow:
 
         self.formLayout_5 = QFormLayout()
         self.formLayout_5.setObjectName("formLayout_5")
+        self.formLayout_5.setContentsMargins(0, 0, 0, 0)
+        self.formLayout_5.setSpacing(8)
         self.label_18 = QLabel(self.groupBox_5)
         self.label_18.setObjectName("label_18")
         self.formLayout_5.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_18)
@@ -393,14 +416,10 @@ class Ui_MainWindow:
             40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
         )
         self.horizontalLayout_10.addItem(self.horizontalSpacer_3)
-        self.horizontalLayout_10.setStretch(0, 2)
-        self.horizontalLayout_10.setStretch(1, 3)
+        self.horizontalLayout_10.setStretch(0, 0)
+        self.horizontalLayout_10.setStretch(1, 1)
         self.verticalLayout_9.addLayout(self.horizontalLayout_10)
-        self.verticalLayout_8.addWidget(self.groupBox_5)
-        self.verticalSpacer = QSpacerItem(
-            20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding
-        )
-        self.verticalLayout_8.addItem(self.verticalSpacer)
+        self.verticalLayout_8.addWidget(self.groupBox_5, 1)
         self.tabWidget.addTab(self.tab_floating, "")
 
     def _build_about_tab(self):
