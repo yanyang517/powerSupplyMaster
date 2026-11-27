@@ -26,7 +26,7 @@
 ## 6. 变更校验与交付
 
 - [x] 6.1 在 worktree 中运行 `openspec validate add-progressive-waveform-rendering --strict`，确认提案、规格、设计和任务全部通过严格校验；同时运行 `openspec status --change add-progressive-waveform-rendering`，确认实施所需文件齐备。
-- [ ] 6.2 完成代码、测试和视觉验收后提交本次变更；在获得用户明确合入授权后，使用 `git merge --no-ff fix/progressive-waveform-rendering` 合入 `master`，通过 `git log --merges -1` 确认保留合并提交，并通过 `git status` 核对主工作区未混入无关文件。
+- [x] 6.2 完成代码、测试和视觉验收后提交本次变更；在获得用户明确合入授权后，使用 `git merge --no-ff fix/progressive-waveform-rendering` 合入 `master`，通过 `git log --merges -1` 确认保留合并提交，并通过 `git status` 核对主工作区未混入无关文件。验收记录：合并提交 `ed06b2b` 保留两个父提交；主工作区仅保留原有未跟踪文档，未混入本次变更以外的文件。
 
 ## Workflow follow-up
 
