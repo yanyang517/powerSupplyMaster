@@ -83,6 +83,7 @@ class RecordPanel(QWidget):
         self._readout_base = _READOUT_EMPTY
         self._nominal_ms = NOMINAL_INTERVAL_MS
         self._load_task = None
+        self._splitter_initialized = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -90,12 +91,21 @@ class RecordPanel(QWidget):
         layout.addWidget(self._build_switch_area())
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        self.splitter = splitter
         splitter.addWidget(self._build_session_list())
         splitter.addWidget(self._build_review_area())
-        splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([300, 620])
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 2)
         layout.addWidget(splitter, 1)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._splitter_initialized:
+            return
+        available = max(0, self.splitter.width() - self.splitter.handleWidth())
+        left = available // 3
+        self.splitter.setSizes([left, available - left])
+        self._splitter_initialized = True
 
     # --- 使能与状态 -----------------------------------------------------------
 

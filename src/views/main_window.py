@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QDoubleSpinBox,
     QPushButton,
+    QSizePolicy,
     QTabWidget,
 )
 
@@ -117,14 +118,15 @@ class MainWindow(QMainWindow):
         self.ui.max_current_spinBox.setToolTip("由启动参数 --max-current 配置")
 
     def _mount_record_tab(self):
-        """基础布局没有「记录」这一页，整页在代码侧 addTab 挂上（同 _swap_voltage_dial 的约定）。
+        """基础布局没有「记录」这一页，整页在代码侧挂上（同 _swap_voltage_dial 的约定）。
 
         这里只建控件：状态要等 Presenter 把 recorder 装好才存在，首轮渲染由
         presenter 显式调 update_recording_state() 触发。
         """
         self.record_panel = RecordPanel(self.ui.tabWidget)
         self.record_panel.setObjectName("tab_record")
-        self.ui.tabWidget.addTab(self.record_panel, "记录")
+        about_index = self.ui.tabWidget.indexOf(self.ui.tab_about)
+        self.ui.tabWidget.insertTab(about_index, self.record_panel, "记录")
         self.record_panel.enable_requested.connect(self.presenter.set_recording_enabled)
 
     def update_recording_state(self):
@@ -329,8 +331,13 @@ class MainWindow(QMainWindow):
         self.current_axis_x = self.current_chart_view.axis_x
         self.current_axis_y = self.current_chart_view.axis_y
 
-        main_layout.addWidget(self.voltage_chart_view)
-        main_layout.addWidget(self.current_chart_view)
+        main_layout.addWidget(self.voltage_chart_view, 1)
+        main_layout.addWidget(self.current_chart_view, 1)
+        for chart_view in (self.voltage_chart_view, self.current_chart_view):
+            chart_view.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Expanding,
+            )
         self._chart_initialized = True
 
     @Slot(bool)
