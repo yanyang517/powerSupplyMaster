@@ -8,6 +8,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCharts import QChart
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication
@@ -127,6 +128,12 @@ def move_mouse(view, position):
 
 
 class TestLiveChartTheme:
+    def test_live_series_updates_have_no_animation(self, qapp):
+        palette = tokens("dark")
+        view = LiveChartView("电压曲线", palette["danger"], "V")
+
+        assert view.chart().animationOptions() == QChart.AnimationOption.NoAnimation
+
     def test_chart_and_view_share_the_dark_plate(self, qapp):
         palette = tokens("dark")
         view = LiveChartView("电压曲线", palette["danger"], "V")
@@ -167,6 +174,24 @@ class TestLiveChartData:
         assert view.series.at(99).x() == 5000
         assert (view.axis_x.min(), view.axis_x.max()) == (4900.0, 5000.0)
         assert (view.axis_y.min(), view.axis_y.max()) == (0.0, 20.0)
+
+    def test_append_point_preserves_existing_points_and_bounds_window(self, qapp):
+        view = LiveChartView("电压曲线", "#e5534b", "V")
+        checkpoints = {0, 1, 9, 98, 99, 100}
+
+        for index in range(101):
+            previous = [(point.x(), point.y()) for point in view.series.pointsVector()]
+            value = float(index % 20)
+            view.append_point(index, value)
+            points = [(point.x(), point.y()) for point in view.series.pointsVector()]
+            expected_previous = previous[1:] if len(previous) == view._window_size else previous
+
+            assert points == expected_previous + [(float(index), value)]
+            assert view.series.count() == min(index + 1, view._window_size)
+            assert view.series.pointsVisible() == (index == 0)
+            if index in checkpoints:
+                assert points[0][0] == float(max(0, index - view._window_size + 1))
+                assert points[-1] == (float(index), value)
 
 
 class TestLiveChartZoom:
@@ -240,7 +265,8 @@ class TestLiveChartViewport:
         send_wheel(view, QPointF(25.0, 10.0), Qt.KeyboardModifier.ControlModifier)
         viewport = (view.axis_x.min(), view.axis_x.max())
 
-        view.replace_points([QPointF(index, 10.0) for index in range(100, 200)])
+        for index in range(100, 200):
+            view.append_point(index, 10.0)
         view.follow_latest(199)
 
         assert (view.axis_x.min(), view.axis_x.max()) == viewport
@@ -253,7 +279,8 @@ class TestLiveChartViewport:
         send_wheel(view, QPointF(25.0, 5.0), Qt.KeyboardModifier.ShiftModifier)
         y_range = (view.axis_y.min(), view.axis_y.max())
 
-        view.replace_points([QPointF(index, 10.0) for index in range(100, 200)])
+        for index in range(100, 200):
+            view.append_point(index, 10.0)
         view.follow_latest(199)
 
         assert (view.axis_y.min(), view.axis_y.max()) == y_range
@@ -270,11 +297,27 @@ class TestLiveChartViewport:
         assert (view.axis_x.min(), view.axis_x.max()) == (0.0, 100.0)
         assert (view.axis_y.min(), view.axis_y.max()) == (0.0, 20.0)
         assert view.auto_follow
-        view.follow_latest(299)
+        for index in range(100, 300):
+            view.append_point(index, 10.0)
+            view.follow_latest(index)
         assert (view.axis_x.min(), view.axis_x.max()) == (199.0, 299.0)
+        assert view.series.at(0).x() == 200.0
+        assert view.series.at(99).x() == 299.0
 
 
 class TestLiveChartTooltip:
+    def test_appending_point_hides_stale_tooltip(self, qapp):
+        view = prepared_chart(qapp)
+        move_mouse(view, view.chart().mapToPosition(QPointF(42.0, 10.0), view.series))
+        assert view.tooltip.isVisible()
+
+        view.append_point(100, 11.0)
+
+        assert not view.tooltip.isVisible()
+        assert view.series.count() == 100
+        assert view.series.at(0).x() == 1.0
+        assert view.series.at(99).x() == 100.0
+
     def test_near_sample_shows_index_value_and_unit(self, qapp):
         view = prepared_chart(qapp)
         position = view.chart().mapToPosition(QPointF(42.0, 10.0), view.series) + QPointF(2.0, 0.0)
@@ -327,6 +370,29 @@ class TestRollingWindow:
     @pytest.fixture(autouse=True)
     def enable_waveform(self, window):
         window.ui.groupBox_8.setChecked(True)
+
+    def test_sampling_appends_without_replacing_series(self, window, monkeypatch):
+        def reject_replacement(*args):
+            pytest.fail("实时采样不得整段替换曲线")
+
+        monkeypatch.setattr(window.voltage_chart_view, "replace_points", reject_replacement)
+        monkeypatch.setattr(window.current_chart_view, "replace_points", reject_replacement)
+
+        for index in range(101):
+            window.update_voltage(float(index))
+            window.update_current(index / 10.0)
+
+        for view, data, count in (
+            (window.voltage_chart_view, window.voltage_data, window.voltage_data_count),
+            (window.current_chart_view, window.current_data, window.current_data_count),
+        ):
+            points = [(point.x(), point.y()) for point in view.series.pointsVector()]
+            assert count == 101
+            assert data == [point[1] for point in points]
+            assert len(points) == window.max_data_points
+            assert points[0][0] == 1.0
+            assert points[-1][0] == 100.0
+            assert (view.axis_x.min(), view.axis_x.max()) == (0.0, 100.0)
 
     def test_series_stays_bounded_after_a_long_run(self, window):
         for _ in range(5000):

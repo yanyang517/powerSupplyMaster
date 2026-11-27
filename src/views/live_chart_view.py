@@ -42,7 +42,7 @@ class LiveChartView(QChartView):
         chart.setTitleBrush(QColor(palette["text"]))
         chart.setBackgroundBrush(QBrush(QColor(palette["plate"])))
         chart.setBackgroundRoundness(6)
-        chart.setAnimationOptions(QChart.AnimationOption.SeriesAnimations)
+        chart.setAnimationOptions(QChart.AnimationOption.NoAnimation)
         chart.legend().setVisible(False)
 
         self.setChart(chart)
@@ -64,6 +64,7 @@ class LiveChartView(QChartView):
         self.series = QLineSeries()
         self.series.setName(f"{title} ({unit})")
         self.series.setColor(self._pen_color)
+        self.series.setMarkerSize(8)
         self.series.setPointsVisible(False)
         chart.addSeries(self.series)
 
@@ -95,6 +96,14 @@ class LiveChartView(QChartView):
         """替换当前滚动窗口，数据裁剪仍由调用方负责。"""
         self.hide_tooltip()
         self.series.replace(list(points))
+
+    def append_point(self, index: int, value: float) -> None:
+        """追加一个采样点，满窗时移除最旧点。"""
+        self.hide_tooltip()
+        if self.series.count() >= self._window_size:
+            self.series.removePoints(0, 1)
+        self.series.append(QPointF(index, value))
+        self.series.setPointsVisible(self.series.count() == 1)
 
     def follow_latest(self, latest_index: int) -> None:
         """自动跟随开启时，把横轴移动到以最新采样序号结尾的窗口。"""
