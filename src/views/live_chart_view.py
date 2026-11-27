@@ -3,9 +3,9 @@
 from math import hypot
 
 from PySide6.QtCharts import QChart, QChartView, QLineSeries, QValueAxis
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRect, Qt
 from PySide6.QtGui import QBrush, QColor, QMouseEvent, QPainter, QWheelEvent
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QLabel, QRubberBand
 
 from .theme import tokens
 
@@ -49,6 +49,14 @@ class LiveChartView(QChartView):
         self.setBackgroundBrush(QBrush(QColor(palette["plate"])))
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.viewport().setMouseTracking(True)
+        self._selection_origin = None
+        self._selection_band = QRubberBand(QRubberBand.Shape.Rectangle, self.viewport())
+        self._selection_band.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._selection_band.setStyleSheet(
+            f"background-color: rgba(75, 159, 234, 40);"
+            f"border: 1px solid {palette['primary']};"
+        )
+        self._selection_band.hide()
 
         self.tooltip = QLabel(self.viewport())
         self.tooltip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -115,10 +123,16 @@ class LiveChartView(QChartView):
     def _value_at(self, position: QPointF):
         """把视口位置映射到绘图区内的数据坐标。"""
         chart = self.chart()
-        scene_position = chart.mapToScene(position)
-        if not chart.plotArea().contains(scene_position):
+        scene_position = self.mapToScene(position.toPoint())
+        chart_position = chart.mapFromScene(scene_position)
+        if not chart.plotArea().contains(chart_position):
             return None
-        return chart.mapToValue(scene_position, self.series)
+        return chart.mapToValue(chart_position, self.series)
+
+    def _viewport_position(self, chart_position: QPointF) -> QPointF:
+        """把 chart 图元坐标转换为 viewport 事件坐标。"""
+        scene_position = self.chart().mapToScene(chart_position)
+        return QPointF(self.mapFromScene(scene_position))
 
     def _zoom_axis(
         self,
@@ -142,7 +156,7 @@ class LiveChartView(QChartView):
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         modifiers = event.modifiers()
-        delta = event.angleDelta().y()
+        delta = event.angleDelta().y() or event.pixelDelta().y()
         if (
             not self.isEnabled()
             or self.series.count() == 0
@@ -184,6 +198,7 @@ class LiveChartView(QChartView):
 
     def reset_view(self) -> None:
         """恢复默认双轴范围并重新开启横轴实时跟随。"""
+        self._cancel_selection()
         self.axis_x.setRange(0.0, float(self._window_size))
         self.axis_y.setRange(*self._default_y_range)
         self._auto_follow = True
@@ -196,9 +211,70 @@ class LiveChartView(QChartView):
     def setEnabled(self, enabled: bool) -> None:
         super().setEnabled(enabled)
         if not enabled:
+            self._cancel_selection()
             self.hide_tooltip()
 
+    def _cancel_selection(self) -> None:
+        self._selection_origin = None
+        self._selection_band.hide()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self.isEnabled()
+            and self.series.count() > 0
+            and self._value_at(event.position()) is not None
+        ):
+            self._selection_origin = event.position()
+            position = event.position().toPoint()
+            self._selection_band.setGeometry(QRect(position, position))
+            self._selection_band.show()
+            self.hide_tooltip()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self._selection_origin is None or event.button() != Qt.MouseButton.LeftButton:
+            super().mouseReleaseEvent(event)
+            return
+
+        origin = self._selection_origin
+        self._cancel_selection()
+        start = self._value_at(origin)
+        end = self._value_at(event.position())
+        if start is not None and end is not None:
+            x_min, x_max = sorted((start.x(), end.x()))
+            y_min, y_max = sorted((start.y(), end.y()))
+            x_span = x_max - x_min
+            y_span = y_max - y_min
+            current_x_span = self.axis_x.max() - self.axis_x.min()
+            current_y_span = self.axis_y.max() - self.axis_y.min()
+            if (
+                x_span >= max(current_x_span * 0.02, 1e-9)
+                and y_span >= max(current_y_span * 0.02, 1e-9)
+            ):
+                # 框选只落在当前视图内，夹紧到原范围可抵消像素取整造成的微小越界。
+                x_min = max(self.axis_x.min(), x_min)
+                x_max = min(self.axis_x.max(), x_max)
+                y_min = max(self.axis_y.min(), y_min)
+                y_max = min(self.axis_y.max(), y_max)
+                self.axis_x.setRange(x_min, x_max)
+                self.axis_y.setRange(y_min, y_max)
+                self._auto_follow = False
+        self.hide_tooltip()
+        event.accept()
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._selection_origin is not None:
+            geometry = QRect(
+                self._selection_origin.toPoint(),
+                event.position().toPoint(),
+            ).normalized()
+            self._selection_band.setGeometry(geometry)
+            event.accept()
+            return
+
         if not self.isEnabled() or self._value_at(event.position()) is None:
             self.hide_tooltip()
             super().mouseMoveEvent(event)
@@ -210,9 +286,10 @@ class LiveChartView(QChartView):
         nearest = None
         nearest_distance = 10.0
         for point in self.series.pointsVector():
-            screen_position = chart.mapToPosition(point, self.series)
-            if not plot_area.contains(screen_position):
+            chart_position = chart.mapToPosition(point, self.series)
+            if not plot_area.contains(chart_position):
                 continue
+            screen_position = self._viewport_position(chart_position)
             distance = hypot(screen_position.x() - position.x(), screen_position.y() - position.y())
             if distance <= nearest_distance:
                 nearest = point
