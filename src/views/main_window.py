@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
-from PySide6.QtCore import Slot, QTimer, Qt, QPointF, QSize
+from PySide6.QtCore import Slot, QTimer, Qt, QSize
 from PySide6.QtGui import QFont
 
 from .ui.mainWindow_ui import Ui_MainWindow
@@ -483,32 +483,21 @@ class MainWindow(QMainWindow):
         self._voltage_is_updateing_by_present = False
 
     def _update_chart_data(self, value: float, data_type: str):
-        """Update chart with new voltage or current data point"""
+        """追加一个电压或电流采样点。"""
         if not self._chart_initialized or not self.ui.groupBox_8.isChecked():
             return
-        
+
         if data_type == "voltage":
             self.voltage_data_count += 1
             self.voltage_data = trim_to_window(self.voltage_data + [value], self.max_data_points)
-            self.voltage_chart_view.replace_points(
-                self._window_points(self.voltage_data, self.voltage_data_count))
+            self.voltage_chart_view.append_point(self.voltage_data_count - 1, value)
             self.voltage_chart_view.follow_latest(self.voltage_data_count - 1)
 
         elif data_type == "current":
             self.current_data_count += 1
             self.current_data = trim_to_window(self.current_data + [value], self.max_data_points)
-            self.current_chart_view.replace_points(
-                self._window_points(self.current_data, self.current_data_count))
+            self.current_chart_view.append_point(self.current_data_count - 1, value)
             self.current_chart_view.follow_latest(self.current_data_count - 1)
-
-    def _window_points(self, values, count):
-        """给窗口内的每个值配回它的全局采样序号，整段替换进序列。
-
-        QLineSeries::append 不会替滚动窗口让路，所以这里不追加而是替换：
-        序列里永远只有最后 max_data_points 个点。
-        """
-        start = count - len(values)
-        return [QPointF(start + offset, value) for offset, value in enumerate(values)]
 
     def update_sampling_error(self, message):
         """采集中断必须看得见：读数停在最后一次成功值而不加提示，等于谎报正常。"""
