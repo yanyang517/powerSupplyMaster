@@ -550,6 +550,7 @@ class TestStaleReadoutIndicator:
         assert window.floating_window.ui.current_label.text() == "-- A"
 
     def test_readouts_come_back_with_the_first_success(self, window):
+        window.update_output_state(True)
         window.update_voltage(12.34)
         window.update_current(1.23)
         window.update_sampling_error("TimeoutError: ")
@@ -557,12 +558,26 @@ class TestStaleReadoutIndicator:
         window.update_sampling_error(None)
 
         assert window.floating_window.ui.voltage_label.text() == "12.34 V"
+        assert window.floating_window.ui.current_label.text() == "1.23 A"
+        assert window.floating_window.ui.output_status_label.text() == "ON"
         assert window.ui.statusbar.currentMessage() == ""
 
     def test_a_late_sample_does_not_mask_the_break(self, window):
+        window.update_output_state(True)
         window.update_voltage(12.34)
+        window.update_current(1.23)
         window.update_sampling_error("TimeoutError: ")
 
         window.update_voltage(11.0)
+        window.update_current(0.42)
 
-        assert window.floating_window.ui.voltage_label.text() == "-- V"
+        floating = window.floating_window
+        assert floating.ui.voltage_label.text() == "-- V"
+        assert floating.ui.current_label.text() == "-- A"
+        assert floating.ui.output_status_label.text() == "ON"
+
+        window.update_sampling_error(None)
+
+        assert floating.ui.voltage_label.text() == "11.00 V"
+        assert floating.ui.current_label.text() == "0.42 A"
+        assert floating.ui.output_status_label.text() == "ON"
