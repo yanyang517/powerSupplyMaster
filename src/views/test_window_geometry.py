@@ -5,10 +5,13 @@ from pathlib import Path
 import pytest
 
 from . import window_geometry as wg
+from .floating_window import DEFAULT_SIZE
 
 MAIN_RECT = (320, 180, 1000, 700)
 FLOATING_POS = (1450, 980)
 AVAIL = (0, 0, 1920, 1040)
+FLOATING_WIDTH = DEFAULT_SIZE.width()
+FLOATING_HEIGHT = DEFAULT_SIZE.height()
 
 
 def _valid_document():
@@ -160,20 +163,20 @@ class TestDefaultLayout:
         )
 
     def test_floating_is_bottom_right_with_margin(self):
-        width, height = 407, 81
+        width, height = FLOATING_WIDTH, FLOATING_HEIGHT
         pos = wg.default_floating_pos(AVAIL, width, height)
         assert pos == (AVAIL[0] + AVAIL[2] - width - wg.FLOATING_MARGIN,
                        AVAIL[1] + AVAIL[3] - height - wg.FLOATING_MARGIN)
 
     def test_floating_top_left_stays_reachable_when_screen_is_smaller(self):
         small = (0, 0, 300, 60)
-        assert wg.default_floating_pos(small, 407, 81) == (0, 0)
+        assert wg.default_floating_pos(small, FLOATING_WIDTH, FLOATING_HEIGHT) == (0, 0)
 
     def test_floating_bottom_edge_stays_inside_available_area(self):
         avail = (0, 0, 300, 200)
-        x, y = wg.default_floating_pos(avail, 407, 81)
+        x, y = wg.default_floating_pos(avail, FLOATING_WIDTH, FLOATING_HEIGHT)
         assert x == avail[0]
-        assert y + 81 <= avail[1] + avail[3]
+        assert y + FLOATING_HEIGHT <= avail[1] + avail[3]
 
     def test_choose_available_rect_picks_overlapping_screen(self):
         screens = [AVAIL, (1920, 0, 1920, 1040)]
@@ -197,7 +200,16 @@ class TestRestoredRect:
         assert wg.restored_rect(self._ENTRIES, "main", 591, 622, [AVAIL]) == (100, 100, 800, 600)
 
     def test_history_ignores_stored_size_for_fixed_size_window(self):
-        assert wg.restored_rect(self._ENTRIES, "floating", 407, 81, [AVAIL]) == (1500, 900, 407, 81)
+        assert wg.restored_rect(
+            self._ENTRIES, "floating", FLOATING_WIDTH, FLOATING_HEIGHT, [AVAIL]
+        ) == (1500, 900, FLOATING_WIDTH, FLOATING_HEIGHT)
+
+    def test_legacy_position_without_size_uses_current_default_size(self):
+        assert "width" not in self._ENTRIES["floating"]
+        assert "height" not in self._ENTRIES["floating"]
+        assert wg.restored_rect(
+            self._ENTRIES, "floating", FLOATING_WIDTH, FLOATING_HEIGHT, [AVAIL]
+        ) == (1500, 900, FLOATING_WIDTH, FLOATING_HEIGHT)
 
     def test_offscreen_history_returns_none(self):
         entries = {"main": {"x": 9000, "y": 9000, "width": 800, "height": 600, "screen": "A"},
@@ -208,6 +220,18 @@ class TestRestoredRect:
         entries = {"main": {"x": 1860, "y": 300, "width": 100, "height": 100, "screen": "A"},
                    "floating": {"x": 0, "y": 0, "screen": "A"}}
         assert wg.restored_rect(entries, "main", 100, 100, [AVAIL]) == (1820, 300, 100, 100)
+
+    def test_partly_offscreen_floating_history_uses_current_size_and_clamps(self):
+        entries = {"main": self._ENTRIES["main"],
+                   "floating": {"x": 1640, "y": 970, "screen": "A"}}
+        assert wg.restored_rect(
+            entries, "floating", FLOATING_WIDTH, FLOATING_HEIGHT, [AVAIL]
+        ) == (
+            AVAIL[2] - FLOATING_WIDTH,
+            AVAIL[3] - FLOATING_HEIGHT,
+            FLOATING_WIDTH,
+            FLOATING_HEIGHT,
+        )
 
 
 class TestSaveGeometry:

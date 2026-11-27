@@ -232,6 +232,67 @@ _READOUT_TEMPLATE = """
 }}
 """
 
+# 悬浮窗与主窗口共用 current_label，必须用父级作用域覆盖全局读数底板。
+_FLOATING_TEMPLATE = """
+#floating_window {{
+    background-color: transparent;
+    border: none;
+}}
+
+#floating_card {{
+    background-color: {surface};
+    border: 1px solid {border_strong};
+    border-radius: {radius};
+}}
+
+#floating_card QLabel {{
+    color: {text};
+    background-color: transparent;
+}}
+
+#floating_card #output_caption,
+#floating_card #voltage_caption,
+#floating_card #current_caption {{
+    color: {text_dim};
+}}
+
+#floating_card #voltage_label,
+#floating_card #current_label {{
+    color: {text};
+    background-color: transparent;
+    border: none;
+    padding: 0;
+}}
+
+#floating_card #readout_separator {{
+    background-color: {border};
+    border: none;
+}}
+
+#floating_card #output_status_label {{
+    color: {text_dim};
+    background-color: {surface_alt};
+    border: 1px solid {border};
+    border-radius: {radius_small};
+    padding: 1px 8px;
+}}
+
+#floating_card #output_status_label[outputState="on"] {{
+    color: {success};
+    border-color: {success};
+}}
+
+#floating_card #output_status_label[outputState="off"] {{
+    color: {text_dim};
+    border-color: {border_strong};
+}}
+
+#floating_card #output_status_label[outputState="unknown"] {{
+    color: {danger};
+    border-color: {danger};
+}}
+"""
+
 # 通信按钮用描边与文字表达语义，不用整块语义色填充：实心填充会和输出开关的
 # :checked 状态色抢注意力，而后者才是需要一眼看出的危险状态。
 _SEMANTIC_BUTTON = {
@@ -371,6 +432,7 @@ def build_qss(mode: str = "dark") -> str:
     qss += _UPDATE_TEMPLATE.format(**t)
     qss += _RECORD_TEMPLATE.format(**t)
     qss += _CONN_STATUS_TEMPLATE.format(**t)
+    qss += _FLOATING_TEMPLATE.format(**t)
     return qss
 
 

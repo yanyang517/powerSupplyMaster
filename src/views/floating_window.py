@@ -1,9 +1,16 @@
+import ctypes
+import sys
+
 from PySide6.QtWidgets import QWidget, QMenu, QMainWindow
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import QEvent, Qt, QSize, QTimer, Signal, Slot
 
 from .ui.floating_classic_ui import Ui_Dialog
 from . import icons
 from . import window_geometry as wg
+
+
+DEFAULT_SIZE = QSize(352, 104)
+TOPMOST_REAPPLY_DELAY_MS = 50
 
 
 class FloatingWindow(QMainWindow):
@@ -14,6 +21,8 @@ class FloatingWindow(QMainWindow):
 
     def __init__(self):
         super().__init__(flags=Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint)
+        self.setObjectName("floating_window")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         # Create a central widget for the QMainWindow
         self._central_widget = QWidget(self)
         self.setCentralWidget(self._central_widget)
@@ -25,7 +34,7 @@ class FloatingWindow(QMainWindow):
         self.output_value: bool | None = None
         self._stale = False
 
-        self._transparency = 0.2
+        self._transparency = 0.92
 
         self.setWindowOpacity(self._transparency)
 
@@ -35,21 +44,49 @@ class FloatingWindow(QMainWindow):
         self._drag_pos = None
         
         # Set fixed size to match the UI design
-        self.setFixedSize(407, 81)
+        self.setFixedSize(DEFAULT_SIZE)
 
         # 无边框窗口没有地方显示它，但任务栏预览与截图取的是这个图标；设置图标本身
         # 不会给 FramelessWindowHint 加回任何装饰。
         self.setWindowIcon(icons.app_icon())
 
         self._restore_position()
-
-        # Set distinct colors for voltage and current labels
-        # Voltage: Bright Blue - highly visible on both white and black backgrounds
-        self.ui.voltage_label.setStyleSheet("color: rgb(0, 123, 255); font-weight: bold;")
-        # Current: Teal/Cyan - visible on both white and black backgrounds
-        self.ui.current_label.setStyleSheet("color: rgb(0, 139, 139); font-weight: bold;")
+        self.update_output_state(self.output_value)
 
         self.repaint()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if (
+            sys.platform == "win32"
+            and event.type() == QEvent.Type.ActivationChange
+            and self.isActiveWindow()
+        ):
+            QTimer.singleShot(TOPMOST_REAPPLY_DELAY_MS, self._restore_topmost)
+
+    def _restore_topmost(self):
+        if (
+            sys.platform != "win32"
+            or not self.isVisible()
+            or not self.isActiveWindow()
+        ):
+            return
+        # Qt 6.11 activates translucent top-level windows without WS_EX_TOPMOST.
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.SetWindowPos.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+        ]
+        user32.SetWindowPos.restype = ctypes.c_int
+        user32.SetWindowPos(
+            int(self.winId()), -1, 0, 0, 0, 0,
+            0x0001 | 0x0002 | 0x0010,
+        )
 
     def _restore_position(self):
         """Place the window from history, else at the bottom-right of the screen."""
@@ -64,7 +101,7 @@ class FloatingWindow(QMainWindow):
 
     # change transparency when mouse over
     def enterEvent(self, event):
-        new_transparency = self._transparency + 0.1 
+        new_transparency = self._transparency + 0.08
         new_transparency = new_transparency if new_transparency < 1.0 else 1.0
         self.setWindowOpacity(new_transparency)
         super().enterEvent(event)
@@ -140,17 +177,20 @@ class FloatingWindow(QMainWindow):
 
     @Slot(object)
     def update_output_state(self, on: bool | None):
-        """只保存宿主发布的状态；未知不等于关闭，也不把 V/I 标成 stale。"""
         self.output_value = on
-        self._render_output_label()
+        self._render_output_state()
 
-    def _render_output_label(self):
-        if self._stale:
-            return
-        if self.output_value is False:
-            self.ui.current_label.setText("OFF")
-        else:
-            self.ui.current_label.setText(f"{self.current_value:.2f} A")
+    def _render_output_state(self):
+        text, state = {
+            True: ("ON", "on"),
+            False: ("OFF", "off"),
+            None: ("未知", "unknown"),
+        }[self.output_value]
+        status = self.ui.output_status_label
+        status.setText(text)
+        status.setProperty("outputState", state)
+        status.style().unpolish(status)
+        status.style().polish(status)
 
     @Slot(float)
     def update_voltage(self, voltage: float):
@@ -161,9 +201,7 @@ class FloatingWindow(QMainWindow):
     @Slot(float)
     def update_current(self, current: float):
         self.current_value = current
-        if self._stale:
-            return
-        if self.output_value is not False:
+        if not self._stale:
             self.ui.current_label.setText(f"{current:.2f} A")
 
     @Slot(bool)
@@ -175,7 +213,7 @@ class FloatingWindow(QMainWindow):
             self.ui.current_label.setText("-- A")
             return
         self.ui.voltage_label.setText(f"{self.voltage_value:.2f} V")
-        self._render_output_label()
+        self.ui.current_label.setText(f"{self.current_value:.2f} A")
 
     @Slot(float, float)
     def update_values(self, voltage: float, current: float):

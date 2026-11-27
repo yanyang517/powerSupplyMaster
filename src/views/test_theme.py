@@ -59,6 +59,35 @@ def test_build_qss_targets_readout_labels_by_object_name():
     assert "#current_label" in qss
 
 
+def test_floating_window_rules_are_scoped_to_the_card():
+    qss = build_qss(MODE)
+    floating = qss[qss.index("#floating_window"):]
+    for selectors in re.findall(r"([^{}]+)\{[^{}]*\}", floating):
+        for selector in selectors.split(","):
+            selector = selector.strip()
+            assert selector.startswith(("#floating_window", "#floating_card")), selector
+    assert "#floating_card #voltage_label" in floating
+    assert "#floating_card #current_label" in floating
+
+
+def test_floating_output_state_rules_use_shared_tokens():
+    qss = build_qss(MODE)
+    t = tokens(MODE)
+    expected = {
+        "on": ("success",),
+        "off": ("text_dim", "border_strong"),
+        "unknown": ("danger",),
+    }
+    for state, token_names in expected.items():
+        block = re.search(
+            rf'#floating_card #output_status_label\[outputState="{state}"\]\s*\{{[^}}]*\}}',
+            qss,
+        )
+        assert block, state
+        for token_name in token_names:
+            assert t[token_name] in block.group(0)
+
+
 def test_output_switch_state_rule_is_scoped_to_its_object_name():
     """带语义色的状态规则必须限定到具体 objectName（design.md D4）。
 
