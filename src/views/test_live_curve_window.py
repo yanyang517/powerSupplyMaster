@@ -76,13 +76,20 @@ def chart_snapshot(window):
     )
 
 
-def send_wheel(view, data_position, modifiers, delta=120):
-    """把数据坐标对应的屏幕位置交给真实的 Qt 滚轮事件。"""
-    position = view.chart().mapToPosition(data_position, view.series)
+def viewport_position(view, data_position):
+    """把 chart 图元坐标转换为 viewport 事件坐标。"""
+    chart_position = view.chart().mapToPosition(data_position, view.series)
+    scene_position = view.chart().mapToScene(chart_position)
+    return QPointF(view.mapFromScene(scene_position))
+
+
+def send_wheel(view, data_position, modifiers, delta=120, pixel_delta=0):
+    """把数据坐标对应的 viewport 位置交给 Qt 滚轮事件。"""
+    position = viewport_position(view, data_position)
     event = QWheelEvent(
         position,
         position,
-        QPoint(0, 0),
+        QPoint(0, pixel_delta),
         QPoint(0, delta),
         Qt.MouseButton.NoButton,
         modifiers,
@@ -125,6 +132,40 @@ def move_mouse(view, position):
         Qt.KeyboardModifier.NoModifier,
     )
     QApplication.sendEvent(view.viewport(), event)
+
+
+def drag_select(view, start_data, end_data):
+    """用 viewport 坐标模拟左键拖出缩放框。"""
+    drag_positions(
+        view,
+        viewport_position(view, start_data),
+        viewport_position(view, end_data),
+    )
+
+
+def drag_positions(view, start, end):
+    events = (
+        (QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton),
+        (QEvent.Type.MouseMove, end, Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton),
+        (QEvent.Type.MouseButtonRelease, end, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton),
+    )
+    for event_type, position, button, buttons in events:
+        event = QMouseEvent(
+            event_type,
+            position,
+            position,
+            button,
+            buttons,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(view.viewport(), event)
+
+
+def chart_ranges(view):
+    return (
+        (view.axis_x.min(), view.axis_x.max()),
+        (view.axis_y.min(), view.axis_y.max()),
+    )
 
 
 class TestLiveChartTheme:
@@ -200,7 +241,10 @@ class TestLiveChartZoom:
 
         send_wheel(view, QPointF(25.0, 10.0), Qt.KeyboardModifier.ControlModifier)
 
-        assert (view.axis_x.min(), view.axis_x.max()) == pytest.approx((4.166666666666664, 87.5))
+        # viewport 坐标按像素取整，允许不到一个横向像素对应的数据偏差。
+        assert (view.axis_x.min(), view.axis_x.max()) == pytest.approx(
+            (4.166666666666664, 87.5), abs=0.02
+        )
         assert (view.axis_y.min(), view.axis_y.max()) == (0.0, 20.0)
         assert not view.auto_follow
 
@@ -235,6 +279,60 @@ class TestLiveChartZoom:
 
         assert ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max())) == original
 
+    def test_pixel_only_wheel_zooms_requested_axis(self, qapp):
+        view = prepared_chart(qapp)
+        original = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
+
+        send_wheel(
+            view,
+            QPointF(25.0, 10.0),
+            Qt.KeyboardModifier.ControlModifier,
+            delta=0,
+            pixel_delta=20,
+        )
+
+        ctrl_range = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
+        assert ctrl_range[0][1] - ctrl_range[0][0] == pytest.approx(100.0 / 1.2)
+        assert ctrl_range[1] == original[1]
+        assert not view.auto_follow
+
+        view.reset_view()
+        send_wheel(
+            view,
+            QPointF(25.0, 5.0),
+            Qt.KeyboardModifier.ShiftModifier,
+            delta=0,
+            pixel_delta=20,
+        )
+
+        shift_range = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
+        assert shift_range[1][1] - shift_range[1][0] == pytest.approx(20.0 / 1.2)
+        assert shift_range[0] == original[0]
+        assert view.auto_follow
+
+    def test_angle_delta_takes_priority_over_pixel_delta(self, qapp):
+        view = prepared_chart(qapp)
+
+        send_wheel(
+            view,
+            QPointF(25.0, 10.0),
+            Qt.KeyboardModifier.ControlModifier,
+            delta=120,
+            pixel_delta=-20,
+        )
+
+        assert view.axis_x.max() - view.axis_x.min() == pytest.approx(100.0 / 1.2)
+
+    def test_zero_wheel_delta_leaves_ranges_unchanged(self, qapp):
+        view = prepared_chart(qapp)
+        original = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
+
+        send_wheel(view, QPointF(25.0, 5.0), Qt.KeyboardModifier.ControlModifier, delta=0)
+        send_wheel(view, QPointF(25.0, 5.0), Qt.KeyboardModifier.ShiftModifier, delta=0)
+
+        assert ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max())) == original
+        assert view.auto_follow
+
     def test_repeated_zoom_stays_bounded_and_does_not_invert_axes(self, qapp):
         view = prepared_chart(qapp)
         for _ in range(100):
@@ -247,8 +345,116 @@ class TestLiveChartZoom:
         assert 0.4 <= view.axis_y.max() - view.axis_y.min() <= 20.0
         assert 0.0 <= view.axis_y.min() < view.axis_y.max() <= 20.0
 
+    def test_left_drag_box_zooms_both_axes_and_pauses_follow(self, qapp):
+        view = prepared_chart(qapp)
+
+        drag_select(view, QPointF(25.0, 5.0), QPointF(75.0, 15.0))
+
+        x_range, y_range = chart_ranges(view)
+        assert x_range == pytest.approx((25.0, 75.0), abs=0.2)
+        assert y_range == pytest.approx((5.0, 15.0), abs=0.2)
+        assert not view.auto_follow
+        assert not view._selection_band.isVisible()
+
+    def test_box_selection_ignores_invalid_or_disabled_drag(self, qapp):
+        view = prepared_chart(qapp)
+        original = chart_ranges(view)
+
+        drag_select(view, QPointF(25.0, 10.0), QPointF(25.01, 10.01))
+        assert chart_ranges(view) == original
+
+        drag_positions(view, QPointF(1.0, 1.0), QPointF(100.0, 100.0))
+        assert chart_ranges(view) == original
+
+        view.setEnabled(False)
+        drag_select(view, QPointF(25.0, 5.0), QPointF(75.0, 15.0))
+        assert chart_ranges(view) == original
+
+        view.setEnabled(True)
+        view.replace_points([])
+        drag_select(view, QPointF(25.0, 5.0), QPointF(75.0, 15.0))
+        assert chart_ranges(view) == original
+
+    def test_box_selection_is_independent_and_resettable(self, qapp):
+        voltage = prepared_chart(qapp, title="电压", color="#e5534b", unit="V")
+        current = prepared_chart(qapp, title="电流", color="#4b9fea", unit="A")
+        current_range = chart_ranges(current)
+
+        drag_select(voltage, QPointF(25.0, 5.0), QPointF(75.0, 15.0))
+
+        assert chart_ranges(current) == current_range
+        assert current.auto_follow
+        double_click(voltage)
+        assert chart_ranges(voltage) == ((0.0, 100.0), (0.0, 20.0))
+        assert voltage.auto_follow
+
+    def test_box_selection_hides_tooltip_and_keeps_follow_paused(self, qapp):
+        view = prepared_chart(qapp)
+        move_mouse(view, viewport_position(view, QPointF(42.0, 10.0)))
+        assert view.tooltip.isVisible()
+
+        start = viewport_position(view, QPointF(25.0, 5.0))
+        press = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            start,
+            start,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(view.viewport(), press)
+        assert not view.tooltip.isVisible()
+        assert view._selection_band.isVisible()
+
+        end = viewport_position(view, QPointF(75.0, 15.0))
+        move = QMouseEvent(
+            QEvent.Type.MouseMove,
+            end,
+            end,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(view.viewport(), move)
+        release = QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            end,
+            end,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(view.viewport(), release)
+        selected_range = chart_ranges(view)[0]
+
+        for index in range(100, 200):
+            view.append_point(index, 10.0)
+        view.follow_latest(199)
+
+        assert chart_ranges(view)[0] == selected_range
+        assert not view.auto_follow
+        assert view.series.at(0).x() == 100.0
+        assert view.series.at(99).x() == 199.0
+
 
 class TestLiveChartViewport:
+    def test_chart_item_offset_keeps_viewport_anchor(self, qapp):
+        view = prepared_chart(qapp)
+        chart = view.chart()
+        chart.setPos(QPointF(37.0, 19.0))
+        qapp.processEvents()
+        target = QPointF(25.0, 10.0)
+        position = viewport_position(view, target)
+
+        value = view._value_at(position)
+
+        assert value is not None
+        assert (value.x(), value.y()) == pytest.approx((target.x(), target.y()), abs=0.1)
+        original = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
+        send_wheel(view, target, Qt.KeyboardModifier.ControlModifier)
+        assert view.axis_x.max() - view.axis_x.min() < original[0][1] - original[0][0]
+        assert (view.axis_y.min(), view.axis_y.max()) == original[1]
+
     def test_charts_zoom_independently(self, qapp):
         voltage = prepared_chart(qapp, title="电压", color="#e5534b", unit="V")
         current = prepared_chart(qapp, title="电流", color="#4b9fea", unit="A")
@@ -308,7 +514,7 @@ class TestLiveChartViewport:
 class TestLiveChartTooltip:
     def test_appending_point_hides_stale_tooltip(self, qapp):
         view = prepared_chart(qapp)
-        move_mouse(view, view.chart().mapToPosition(QPointF(42.0, 10.0), view.series))
+        move_mouse(view, viewport_position(view, QPointF(42.0, 10.0)))
         assert view.tooltip.isVisible()
 
         view.append_point(100, 11.0)
@@ -320,7 +526,7 @@ class TestLiveChartTooltip:
 
     def test_near_sample_shows_index_value_and_unit(self, qapp):
         view = prepared_chart(qapp)
-        position = view.chart().mapToPosition(QPointF(42.0, 10.0), view.series) + QPointF(2.0, 0.0)
+        position = viewport_position(view, QPointF(42.0, 10.0)) + QPointF(2.0, 0.0)
 
         move_mouse(view, position)
 
@@ -328,9 +534,25 @@ class TestLiveChartTooltip:
         assert view.tooltip.text() == "采样点 42\n10.00 V"
         assert view.tooltip.styleSheet().find(tokens("dark")["surface"]) >= 0
 
+    def test_chart_item_offset_keeps_tooltip_hit_and_viewport_position(self, qapp):
+        view = prepared_chart(qapp)
+        view.resize(700, 400)
+        view.chart().setPos(QPointF(37.0, 19.0))
+        qapp.processEvents()
+        position = viewport_position(view, QPointF(42.0, 10.0)) + QPointF(2.0, 0.0)
+
+        move_mouse(view, position)
+
+        assert view.tooltip.isVisible()
+        assert view.tooltip.text() == "采样点 42\n10.00 V"
+        assert view.tooltip.x() >= 0
+        assert view.tooltip.y() >= 0
+        assert view.tooltip.x() + view.tooltip.width() <= view.viewport().width()
+        assert view.tooltip.y() + view.tooltip.height() <= view.viewport().height()
+
     def test_far_from_samples_hides_tooltip(self, qapp):
         view = prepared_chart(qapp)
-        point = view.chart().mapToPosition(QPointF(42.0, 10.0), view.series)
+        point = viewport_position(view, QPointF(42.0, 10.0))
         move_mouse(view, point)
         assert view.tooltip.isVisible()
 
@@ -340,7 +562,7 @@ class TestLiveChartTooltip:
 
     def test_leaving_plot_hides_tooltip(self, qapp):
         view = prepared_chart(qapp)
-        move_mouse(view, view.chart().mapToPosition(QPointF(42.0, 10.0), view.series))
+        move_mouse(view, viewport_position(view, QPointF(42.0, 10.0)))
         assert view.tooltip.isVisible()
 
         move_mouse(view, QPointF(1.0, 1.0))
@@ -349,18 +571,18 @@ class TestLiveChartTooltip:
 
     def test_data_replacement_and_disable_hide_tooltip(self, qapp):
         view = prepared_chart(qapp)
-        move_mouse(view, view.chart().mapToPosition(QPointF(42.0, 10.0), view.series))
+        move_mouse(view, viewport_position(view, QPointF(42.0, 10.0)))
         assert view.tooltip.isVisible()
 
         view.replace_points([QPointF(index, 10.0) for index in range(100)])
         assert not view.tooltip.isVisible()
-        move_mouse(view, view.chart().mapToPosition(QPointF(42.0, 10.0), view.series))
+        move_mouse(view, viewport_position(view, QPointF(42.0, 10.0)))
         assert view.tooltip.isVisible()
 
         view.setEnabled(False)
         assert not view.tooltip.isVisible()
         ranges = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
-        move_mouse(view, view.chart().mapToPosition(QPointF(42.0, 10.0), view.series))
+        move_mouse(view, viewport_position(view, QPointF(42.0, 10.0)))
         send_wheel(view, QPointF(42.0, 10.0), Qt.KeyboardModifier.ControlModifier)
         assert not view.tooltip.isVisible()
         assert ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max())) == ranges
@@ -487,6 +709,56 @@ class TestMainWindowChartInteraction:
         assert not hasattr(window, "voltage_tooltip_label")
         assert not hasattr(window, "current_tooltip_label")
 
+    def test_both_live_charts_zoom_from_main_window_layout(self, qapp, window):
+        window.ui.tabWidget.setCurrentWidget(window.ui.tab_wave)
+        window.ui.groupBox_8.setChecked(True)
+        window.show()
+        for index in range(250):
+            window.update_voltage(10.0 + index / 100.0)
+            window.update_current(1.0 + index / 1000.0)
+        qapp.processEvents()
+
+        for view, y_value in (
+            (window.voltage_chart_view, 12.0),
+            (window.current_chart_view, 5.0),
+        ):
+            original = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
+            target = QPointF(200.0, y_value)
+
+            send_wheel(view, target, Qt.KeyboardModifier.ControlModifier)
+
+            assert view.axis_x.max() - view.axis_x.min() < original[0][1] - original[0][0]
+            assert (view.axis_y.min(), view.axis_y.max()) == original[1]
+            assert not view.auto_follow
+
+            view.reset_view()
+            send_wheel(view, target, Qt.KeyboardModifier.ShiftModifier)
+
+            assert view.axis_y.max() - view.axis_y.min() < original[1][1] - original[1][0]
+            assert (view.axis_x.min(), view.axis_x.max()) == original[0]
+            assert view.auto_follow
+
+    def test_both_live_charts_box_zoom_from_main_window_layout(self, qapp, window):
+        window.ui.tabWidget.setCurrentWidget(window.ui.tab_wave)
+        window.ui.groupBox_8.setChecked(True)
+        window.show()
+        for index in range(250):
+            window.update_voltage(10.0 + index / 100.0)
+            window.update_current(1.0 + index / 1000.0)
+        qapp.processEvents()
+
+        for view in (window.voltage_chart_view, window.current_chart_view):
+            original = chart_ranges(view)
+
+            drag_select(view, QPointF(200.0, 1.0), QPointF(220.0, 4.0))
+
+            x_range, y_range = chart_ranges(view)
+            assert x_range == pytest.approx((200.0, 220.0), abs=0.3)
+            assert y_range == pytest.approx((1.0, 4.0), abs=0.3)
+            assert not view.auto_follow
+            assert x_range != original[0]
+            assert y_range != original[1]
+
     def test_interactions_preserve_readouts_counts_and_bounded_curves(self, qapp, window):
         window.ui.tabWidget.setCurrentWidget(window.ui.tab_wave)
         window.ui.groupBox_8.setChecked(True)
@@ -506,7 +778,7 @@ class TestMainWindowChartInteraction:
 
         send_wheel(view, QPointF(200.0, 12.0), Qt.KeyboardModifier.ControlModifier)
         send_wheel(view, QPointF(200.0, 5.0), Qt.KeyboardModifier.ShiftModifier)
-        move_mouse(view, view.chart().mapToPosition(QPointF(200.0, 12.0), view.series))
+        move_mouse(view, viewport_position(view, QPointF(200.0, 12.0)))
 
         assert view.tooltip.isVisible()
         assert readouts == (
