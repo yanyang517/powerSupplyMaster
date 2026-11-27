@@ -64,7 +64,6 @@ class LiveChartView(QChartView):
         self.series = QLineSeries()
         self.series.setName(f"{title} ({unit})")
         self.series.setColor(self._pen_color)
-        self.series.setMarkerSize(8)
         self.series.setPointsVisible(False)
         chart.addSeries(self.series)
 
@@ -103,7 +102,6 @@ class LiveChartView(QChartView):
         if self.series.count() >= self._window_size:
             self.series.removePoints(0, 1)
         self.series.append(QPointF(index, value))
-        self.series.setPointsVisible(self.series.count() == 1)
 
     def follow_latest(self, latest_index: int) -> None:
         """自动跟随开启时，把横轴移动到以最新采样序号结尾的窗口。"""

@@ -188,7 +188,7 @@ class TestLiveChartData:
 
             assert points == expected_previous + [(float(index), value)]
             assert view.series.count() == min(index + 1, view._window_size)
-            assert view.series.pointsVisible() == (index == 0)
+            assert not view.series.pointsVisible()
             if index in checkpoints:
                 assert points[0][0] == float(max(0, index - view._window_size + 1))
                 assert points[-1] == (float(index), value)
