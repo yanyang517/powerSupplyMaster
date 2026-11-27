@@ -27,7 +27,7 @@
 ## 4. 审阅与合并
 
 - [x] 4.1 审阅 worktree 差异，确认仅包含实时图表、对应测试和 OpenSpec 产物，且无临时诊断、无关格式化或新增依赖；用 `git diff --check` 和 `git status --short` 确认差异整洁。
-- [ ] 4.2 在修复分支提交后，使用 `git merge --no-ff fix/live-chart-wheel-zoom` 合入 `master`；用 `git log --graph --oneline -5` 确认保留合并提交，并确认工作区无未提交的本次改动。
+- [x] 4.2 在修复分支提交后，使用 `git merge --no-ff fix/live-chart-wheel-zoom` 合入 `master`；用 `git log --graph --oneline -5` 确认保留合并提交，并确认工作区无未提交的本次改动。
 
 ## Workflow follow-up
 
