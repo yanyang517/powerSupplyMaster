@@ -22,10 +22,10 @@ class RecordingView:
     def show(self):
         pass
 
-    def update_voltage(self, value):
+    def update_voltage(self, value, sampled_at_ms=None):
         self.voltages.append(value)
 
-    def update_current(self, value):
+    def update_current(self, value, sampled_at_ms=None):
         self.currents.append(value)
 
     def update_sampling_error(self, message):

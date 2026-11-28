@@ -36,10 +36,10 @@ class OutputView:
     def update_device_id(self, value):
         pass
 
-    def update_voltage(self, value):
+    def update_voltage(self, value, sampled_at_ms=None):
         pass
 
-    def update_current(self, value):
+    def update_current(self, value, sampled_at_ms=None):
         pass
 
     def update_recording_state(self):

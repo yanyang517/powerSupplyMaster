@@ -49,10 +49,10 @@ class FakeView(QWidget):
     def update_voltage_setting(self, value):
         pass
 
-    def update_voltage(self, value):
+    def update_voltage(self, value, sampled_at_ms=None):
         self.voltages.append(value)
 
-    def update_current(self, value):
+    def update_current(self, value, sampled_at_ms=None):
         self.currents.append(value)
 
     def update_connection_state(self, connected, port=None):

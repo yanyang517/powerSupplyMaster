@@ -8,14 +8,19 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCharts import QChart
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtCharts import QChart, QDateTimeAxis
+from PySide6.QtCore import QDateTime, QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 from views.main_window import MainWindow
 from views.live_chart_view import LiveChartView
 from views.theme import tokens
+
+
+BASE_TIME_MS = 1_700_000_000_000
+SAMPLE_INTERVAL_MS = 500
+WINDOW_MS = 180_000
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -71,8 +76,8 @@ def chart_snapshot(window):
         list(window.current_data),
         [(point.x(), point.y()) for point in window.voltage_series.pointsVector()],
         [(point.x(), point.y()) for point in window.current_series.pointsVector()],
-        (window.voltage_axis_x.min(), window.voltage_axis_x.max()),
-        (window.current_axis_x.min(), window.current_axis_x.max()),
+        window.voltage_chart_view._axis_x_range(),
+        window.current_chart_view._axis_x_range(),
     )
 
 
@@ -107,6 +112,39 @@ def prepared_chart(qapp, *, title="电压曲线", color="#e5534b", unit="V"):
     view.follow_latest(99)
     qapp.processEvents()
     return view
+
+
+def prepared_time_chart(qapp, *, title="电压曲线", color="#e5534b", unit="V"):
+    view = LiveChartView(
+        title,
+        color,
+        unit,
+        time_axis=True,
+        window_seconds=180,
+        x_title="时间",
+    )
+    view.resize(640, 360)
+    view.show()
+    points = [
+        QPointF(BASE_TIME_MS - WINDOW_MS + offset * SAMPLE_INTERVAL_MS, 10.0)
+        for offset in range(361)
+    ]
+    view.replace_points(points)
+    view.follow_latest(BASE_TIME_MS)
+    qapp.processEvents()
+    return view
+
+
+def feed_samples(window, count, *, start_ms=BASE_TIME_MS):
+    for index in range(count):
+        sampled_at_ms = start_ms + index * SAMPLE_INTERVAL_MS
+        window.update_voltage(10.0 + index / 100.0, sampled_at_ms=sampled_at_ms)
+        window.update_current(1.0 + index / 1000.0, sampled_at_ms=sampled_at_ms)
+
+
+def middle_sample(view):
+    points = view.series.pointsVector()
+    return points[len(points) // 2]
 
 
 def double_click(view):
@@ -163,7 +201,7 @@ def drag_positions(view, start, end):
 
 def chart_ranges(view):
     return (
-        (view.axis_x.min(), view.axis_x.max()),
+        view._axis_x_range(),
         (view.axis_y.min(), view.axis_y.max()),
     )
 
@@ -233,6 +271,77 @@ class TestLiveChartData:
             if index in checkpoints:
                 assert points[0][0] == float(max(0, index - view._window_size + 1))
                 assert points[-1] == (float(index), value)
+
+
+class TestLiveChartTimeAxis:
+    def test_time_axis_uses_clock_labels_and_full_three_minute_window(self, qapp):
+        view = LiveChartView("电压曲线", "#e5534b", "V", time_axis=True, x_title="时间")
+
+        assert isinstance(view.axis_x, QDateTimeAxis)
+        assert view.axis_x.titleText() == "时间"
+        assert view.axis_x.format() == "HH:mm:ss"
+        lower, upper = view._axis_x_range()
+        assert upper - lower == WINDOW_MS
+
+    def test_append_prunes_points_older_than_three_minutes(self, qapp):
+        view = LiveChartView("电压曲线", "#e5534b", "V", time_axis=True)
+
+        view.append_point(BASE_TIME_MS - WINDOW_MS, 1.0)
+        view.append_point(BASE_TIME_MS, 2.0)
+        view.follow_latest(BASE_TIME_MS)
+
+        assert [point.x() for point in view.series.pointsVector()] == [
+            BASE_TIME_MS - WINDOW_MS,
+            BASE_TIME_MS,
+        ]
+
+        view.append_point(BASE_TIME_MS + 1, 3.0)
+
+        assert [point.x() for point in view.series.pointsVector()] == [
+            BASE_TIME_MS,
+            BASE_TIME_MS + 1,
+        ]
+
+    def test_sparse_sample_removes_the_previous_window(self, qapp):
+        view = LiveChartView("电压曲线", "#e5534b", "V", time_axis=True)
+        view.append_point(BASE_TIME_MS, 1.0)
+        view.follow_latest(BASE_TIME_MS)
+
+        view.append_point(BASE_TIME_MS + WINDOW_MS + 1, 2.0)
+        view.follow_latest(BASE_TIME_MS + WINDOW_MS + 1)
+
+        assert view.series.count() == 1
+        assert view.series.at(0).x() == BASE_TIME_MS + WINDOW_MS + 1
+        assert view._axis_x_range() == (
+            BASE_TIME_MS + 1,
+            BASE_TIME_MS + WINDOW_MS + 1,
+        )
+
+    def test_tooltip_shows_sampling_time_value_and_unit(self, qapp):
+        view = prepared_time_chart(qapp)
+        point = middle_sample(view)
+
+        move_mouse(view, viewport_position(view, point))
+
+        expected_time = QDateTime.fromMSecsSinceEpoch(int(point.x())).toString("HH:mm:ss")
+        assert view.tooltip.isVisible()
+        assert view.tooltip.text() == f"时间 {expected_time}\n{point.y():.2f} V"
+
+    def test_time_axis_zoom_pauses_follow_and_double_click_restores_window(self, qapp):
+        view = prepared_time_chart(qapp)
+        point = middle_sample(view)
+
+        send_wheel(view, point, Qt.KeyboardModifier.ControlModifier)
+
+        assert view.axis_x.max().toMSecsSinceEpoch() - view.axis_x.min().toMSecsSinceEpoch() < WINDOW_MS
+        assert (view.axis_y.min(), view.axis_y.max()) == (0.0, 20.0)
+        assert not view.auto_follow
+
+        double_click(view)
+
+        assert view._axis_x_range() == (BASE_TIME_MS - WINDOW_MS, BASE_TIME_MS)
+        assert (view.axis_y.min(), view.axis_y.max()) == (0.0, 20.0)
+        assert view.auto_follow
 
 
 class TestLiveChartZoom:
@@ -600,47 +709,72 @@ class TestRollingWindow:
         monkeypatch.setattr(window.voltage_chart_view, "replace_points", reject_replacement)
         monkeypatch.setattr(window.current_chart_view, "replace_points", reject_replacement)
 
-        for index in range(101):
-            window.update_voltage(float(index))
-            window.update_current(index / 10.0)
+        feed_samples(window, 101)
 
-        for view, data, count in (
-            (window.voltage_chart_view, window.voltage_data, window.voltage_data_count),
-            (window.current_chart_view, window.current_data, window.current_data_count),
+        for view, data, timestamps, count in (
+            (window.voltage_chart_view, window.voltage_data, window.voltage_timestamps, window.voltage_data_count),
+            (window.current_chart_view, window.current_data, window.current_timestamps, window.current_data_count),
         ):
             points = [(point.x(), point.y()) for point in view.series.pointsVector()]
             assert count == 101
             assert data == [point[1] for point in points]
-            assert len(points) == window.max_data_points
-            assert points[0][0] == 1.0
-            assert points[-1][0] == 100.0
-            assert (view.axis_x.min(), view.axis_x.max()) == (0.0, 100.0)
+            assert timestamps == [point[0] for point in points]
+            assert len(points) == 101
+            assert points[0][0] == BASE_TIME_MS
+            assert points[-1][0] == BASE_TIME_MS + 100 * SAMPLE_INTERVAL_MS
+            assert view._axis_x_range() == (
+                points[-1][0] - WINDOW_MS,
+                points[-1][0],
+            )
 
     def test_series_stays_bounded_after_a_long_run(self, window):
-        for _ in range(5000):
-            window.update_voltage(12.0)
-            window.update_current(1.0)
+        feed_samples(window, 5000)
 
-        assert window.voltage_series.count() <= window.max_data_points
-        assert window.current_series.count() <= window.max_data_points
+        assert window.voltage_series.count() == 361
+        assert window.current_series.count() == 361
+        cutoff = BASE_TIME_MS + 4999 * SAMPLE_INTERVAL_MS - WINDOW_MS
+        assert window.voltage_timestamps[0] == cutoff
+        assert window.current_timestamps[0] == cutoff
 
     def test_window_slides_instead_of_growing(self, window):
-        for _ in range(5000):
-            window.update_voltage(12.0)
+        feed_samples(window, 5000)
 
-        x_min, x_max = window.voltage_axis_x.min(), window.voltage_axis_x.max()
+        x_min, x_max = window.voltage_chart_view._axis_x_range()
 
-        assert x_max - x_min == window.max_data_points
-        assert x_min > 0
+        assert x_max - x_min == WINDOW_MS
+        assert x_min > BASE_TIME_MS
 
     def test_newest_point_is_kept(self, window):
-        for index in range(500):
-            window.update_voltage(float(index))
+        feed_samples(window, 500)
 
         points = window.voltage_series.pointsVector()
 
-        assert points[-1].y() == 499.0
-        assert points[0].y() == 400.0
+        assert points[-1].y() == pytest.approx(10.0 + 499 / 100.0)
+        assert points[0].y() == pytest.approx(10.0 + 139 / 100.0)
+
+    def test_sparse_sampling_clears_the_old_window(self, window):
+        window.update_voltage(10.0, sampled_at_ms=BASE_TIME_MS)
+        window.update_current(1.0, sampled_at_ms=BASE_TIME_MS)
+        window.update_voltage(11.0, sampled_at_ms=BASE_TIME_MS + WINDOW_MS + 1)
+        window.update_current(1.1, sampled_at_ms=BASE_TIME_MS + WINDOW_MS + 1)
+
+        assert window.voltage_data == [11.0]
+        assert window.current_data == [1.1]
+        assert window.voltage_series.count() == 1
+        assert window.current_series.count() == 1
+        assert window.voltage_chart_view._axis_x_range() == (
+            BASE_TIME_MS + 1,
+            BASE_TIME_MS + WINDOW_MS + 1,
+        )
+
+    def test_explicit_timestamp_is_shared_by_both_curves(self, window):
+        window.update_voltage(12.0, sampled_at_ms=BASE_TIME_MS)
+        window.update_current(1.2, sampled_at_ms=BASE_TIME_MS)
+
+        assert window.voltage_series.at(0).x() == BASE_TIME_MS
+        assert window.current_series.at(0).x() == BASE_TIME_MS
+        assert window.voltage_timestamps == [BASE_TIME_MS]
+        assert window.current_timestamps == [BASE_TIME_MS]
 
 
 class TestWaveformDisplayToggle:
@@ -706,6 +840,10 @@ class TestMainWindowChartInteraction:
         assert window.voltage_chart is window.voltage_chart_view.chart()
         assert window.voltage_series is window.voltage_chart_view.series
         assert window.current_axis_x is window.current_chart_view.axis_x
+        assert isinstance(window.voltage_axis_x, QDateTimeAxis)
+        assert isinstance(window.current_axis_x, QDateTimeAxis)
+        assert window.voltage_axis_x.titleText() == "时间"
+        assert window.current_axis_x.titleText() == "时间"
         assert not hasattr(window, "voltage_tooltip_label")
         assert not hasattr(window, "current_tooltip_label")
 
@@ -713,21 +851,16 @@ class TestMainWindowChartInteraction:
         window.ui.tabWidget.setCurrentWidget(window.ui.tab_wave)
         window.ui.groupBox_8.setChecked(True)
         window.show()
-        for index in range(250):
-            window.update_voltage(10.0 + index / 100.0)
-            window.update_current(1.0 + index / 1000.0)
+        feed_samples(window, 250)
         qapp.processEvents()
 
-        for view, y_value in (
-            (window.voltage_chart_view, 12.0),
-            (window.current_chart_view, 5.0),
-        ):
-            original = ((view.axis_x.min(), view.axis_x.max()), (view.axis_y.min(), view.axis_y.max()))
-            target = QPointF(200.0, y_value)
+        for view in (window.voltage_chart_view, window.current_chart_view):
+            original = chart_ranges(view)
+            target = middle_sample(view)
 
             send_wheel(view, target, Qt.KeyboardModifier.ControlModifier)
 
-            assert view.axis_x.max() - view.axis_x.min() < original[0][1] - original[0][0]
+            assert view.axis_x.max().toMSecsSinceEpoch() - view.axis_x.min().toMSecsSinceEpoch() < original[0][1] - original[0][0]
             assert (view.axis_y.min(), view.axis_y.max()) == original[1]
             assert not view.auto_follow
 
@@ -735,25 +868,27 @@ class TestMainWindowChartInteraction:
             send_wheel(view, target, Qt.KeyboardModifier.ShiftModifier)
 
             assert view.axis_y.max() - view.axis_y.min() < original[1][1] - original[1][0]
-            assert (view.axis_x.min(), view.axis_x.max()) == original[0]
+            assert view._axis_x_range() == original[0]
             assert view.auto_follow
 
     def test_both_live_charts_box_zoom_from_main_window_layout(self, qapp, window):
         window.ui.tabWidget.setCurrentWidget(window.ui.tab_wave)
         window.ui.groupBox_8.setChecked(True)
         window.show()
-        for index in range(250):
-            window.update_voltage(10.0 + index / 100.0)
-            window.update_current(1.0 + index / 1000.0)
+        feed_samples(window, 250)
         qapp.processEvents()
 
         for view in (window.voltage_chart_view, window.current_chart_view):
             original = chart_ranges(view)
+            x_min, x_max = original[0]
+            x_span = x_max - x_min
+            start_x = x_min + x_span * 0.55
+            end_x = x_min + x_span * 0.65
 
-            drag_select(view, QPointF(200.0, 1.0), QPointF(220.0, 4.0))
+            drag_select(view, QPointF(start_x, 1.0), QPointF(end_x, 4.0))
 
             x_range, y_range = chart_ranges(view)
-            assert x_range == pytest.approx((200.0, 220.0), abs=0.3)
+            assert x_range == pytest.approx((start_x, end_x), abs=1000.0)
             assert y_range == pytest.approx((1.0, 4.0), abs=0.3)
             assert not view.auto_follow
             assert x_range != original[0]
@@ -763,9 +898,7 @@ class TestMainWindowChartInteraction:
         window.ui.tabWidget.setCurrentWidget(window.ui.tab_wave)
         window.ui.groupBox_8.setChecked(True)
         window.show()
-        for index in range(250):
-            window.update_voltage(10.0 + index / 100.0)
-            window.update_current(1.0 + index / 1000.0)
+        feed_samples(window, 250)
         qapp.processEvents()
         readouts = (
             window.ui.volatage_label.text(),
@@ -775,10 +908,11 @@ class TestMainWindowChartInteraction:
         )
         counts = (window.voltage_data_count, window.current_data_count)
         view = window.voltage_chart_view
+        target = middle_sample(view)
 
-        send_wheel(view, QPointF(200.0, 12.0), Qt.KeyboardModifier.ControlModifier)
-        send_wheel(view, QPointF(200.0, 5.0), Qt.KeyboardModifier.ShiftModifier)
-        move_mouse(view, viewport_position(view, QPointF(200.0, 12.0)))
+        send_wheel(view, target, Qt.KeyboardModifier.ControlModifier)
+        send_wheel(view, target, Qt.KeyboardModifier.ShiftModifier)
+        move_mouse(view, viewport_position(view, target))
 
         assert view.tooltip.isVisible()
         assert readouts == (
@@ -788,23 +922,22 @@ class TestMainWindowChartInteraction:
             window.floating_window.ui.current_label.text(),
         )
         assert counts == (window.voltage_data_count, window.current_data_count)
-        assert window.voltage_series.count() == window.max_data_points
-        assert window.current_series.count() == window.max_data_points
+        assert window.voltage_series.count() == 250
+        assert window.current_series.count() == 250
 
-        viewport = (view.axis_x.min(), view.axis_x.max())
-        for index in range(20):
-            window.update_voltage(20.0 + index / 100.0)
-            window.update_current(2.0 + index / 1000.0)
-        assert (view.axis_x.min(), view.axis_x.max()) == viewport
+        viewport = view._axis_x_range()
+        feed_samples(window, 20, start_ms=BASE_TIME_MS + 250 * SAMPLE_INTERVAL_MS)
+        assert view._axis_x_range() == viewport
         assert not view.tooltip.isVisible()
-        assert window.voltage_series.count() == window.max_data_points
-        assert window.current_series.count() == window.max_data_points
+        assert window.voltage_series.count() == 270
+        assert window.current_series.count() == 270
 
         double_click(view)
 
+        latest = BASE_TIME_MS + 269 * SAMPLE_INTERVAL_MS
         assert view.auto_follow
         assert not view.tooltip.isVisible()
-        assert (view.axis_x.min(), view.axis_x.max()) == (169.0, 269.0)
+        assert view._axis_x_range() == (latest - WINDOW_MS, latest)
         assert (view.axis_y.min(), view.axis_y.max()) == (0.0, 20.0)
         assert window.voltage_data_count == 270
         assert window.current_data_count == 270
