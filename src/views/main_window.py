@@ -13,13 +13,12 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
-from PySide6.QtCore import Slot, QTimer, Qt, QSize
+from PySide6.QtCore import QDateTime, Slot, QTimer, Qt, QSize
 from PySide6.QtGui import QFont
 
 from .ui.mainWindow_ui import Ui_MainWindow
 from server.runtime_config import runtime_config
 import version
-from recording.processing import trim_to_window
 from .access_panel import AccessPanel
 from .dark_dial import DarkDial
 from .floating_window import FloatingWindow
@@ -33,6 +32,7 @@ from . import window_geometry as wg
 logger = logging.getLogger(__name__)
 
 ICON_PX = 16
+WAVEFORM_WINDOW_SECONDS = 180
 
 # 页签字形按 objectName 映射：页序变动时不至于静默错位到别的页签上。
 _TAB_GLYPHS = {
@@ -51,9 +51,11 @@ class MainWindow(QMainWindow):
         self.ui = Ui_MainWindow()
 
         # Data storage for chart
-        self.max_data_points = 100  # Maximum number of data points to display
+        self.waveform_window_seconds = WAVEFORM_WINDOW_SECONDS
         self.voltage_data = []
         self.current_data = []
+        self.voltage_timestamps = []
+        self.current_timestamps = []
         self.voltage_data_count = 0
         self.current_data_count = 0
         
@@ -304,21 +306,23 @@ class MainWindow(QMainWindow):
             "电压曲线",
             palette["danger"],
             "V",
-            window_size=self.max_data_points,
             y_range=(0.0, 20.0),
-            x_title="采样序号",
+            x_title="时间",
             y_title="电压 (V)",
             y_ticks=7,
+            time_axis=True,
+            window_seconds=self.waveform_window_seconds,
         )
         self.current_chart_view = LiveChartView(
             "电流曲线",
             palette["primary"],
             "A",
-            window_size=self.max_data_points,
             y_range=(0.0, 10.0),
-            x_title="采样序号",
+            x_title="时间",
             y_title="电流 (A)",
             y_ticks=6,
+            time_axis=True,
+            window_seconds=self.waveform_window_seconds,
         )
 
         # 保留原有属性接口，既有采样与回归测试无需知道视图已经重构。
@@ -391,7 +395,7 @@ class MainWindow(QMainWindow):
         # 旋钮只跟随已确认设置值；用户输入本身不代表设备已经接受。
     
 
-    def update_voltage(self, value: float):
+    def update_voltage(self, value: float, sampled_at_ms: int | None = None):
         """
         更新当前电压
         """
@@ -399,9 +403,9 @@ class MainWindow(QMainWindow):
         self.floating_window.update_voltage(value)
         
         # Update chart data
-        self._update_chart_data(value, "voltage")
+        self._update_chart_data(value, "voltage", sampled_at_ms)
     
-    def update_current(self, value: float):
+    def update_current(self, value: float, sampled_at_ms: int | None = None):
         """
         更新当前电流
         """
@@ -409,7 +413,7 @@ class MainWindow(QMainWindow):
         self.floating_window.update_current(value)
         
         # Update chart data
-        self._update_chart_data(value, "current")
+        self._update_chart_data(value, "current", sampled_at_ms)
 
     def toggle_output(self, checked: bool = False):
         """点击只代表切换请求；先撤销自动勾选，最终外观只由设备回读决定。"""
@@ -489,22 +493,50 @@ class MainWindow(QMainWindow):
         self.on_voltage_spinbox_value_changed(value)
         self._voltage_is_updateing_by_present = False
 
-    def _update_chart_data(self, value: float, data_type: str):
-        """追加一个电压或电流采样点。"""
+    def _update_chart_data(
+        self,
+        value: float,
+        data_type: str,
+        sampled_at_ms: int | None = None,
+    ):
+        """追加一个带真实时间戳的电压或电流采样点。"""
         if not self._chart_initialized or not self.ui.groupBox_8.isChecked():
+            return
+
+        sampled_at_ms = (
+            QDateTime.currentDateTime().toMSecsSinceEpoch()
+            if sampled_at_ms is None
+            else int(sampled_at_ms)
+        )
+        if data_type == "voltage":
+            data = self.voltage_data
+            timestamps = self.voltage_timestamps
+            chart_view = self.voltage_chart_view
+        elif data_type == "current":
+            data = self.current_data
+            timestamps = self.current_timestamps
+            chart_view = self.current_chart_view
+        else:
+            return
+
+        # 时钟回退时不推进窗口，避免旧样本把最新视图拉回去。
+        if timestamps and sampled_at_ms < timestamps[-1]:
             return
 
         if data_type == "voltage":
             self.voltage_data_count += 1
-            self.voltage_data = trim_to_window(self.voltage_data + [value], self.max_data_points)
-            self.voltage_chart_view.append_point(self.voltage_data_count - 1, value)
-            self.voltage_chart_view.follow_latest(self.voltage_data_count - 1)
-
-        elif data_type == "current":
+        else:
             self.current_data_count += 1
-            self.current_data = trim_to_window(self.current_data + [value], self.max_data_points)
-            self.current_chart_view.append_point(self.current_data_count - 1, value)
-            self.current_chart_view.follow_latest(self.current_data_count - 1)
+
+        cutoff = sampled_at_ms - int(self.waveform_window_seconds * 1000)
+        while timestamps and timestamps[0] < cutoff:
+            timestamps.pop(0)
+            data.pop(0)
+
+        data.append(value)
+        timestamps.append(sampled_at_ms)
+        chart_view.append_point(sampled_at_ms, value)
+        chart_view.follow_latest(sampled_at_ms)
 
     def update_sampling_error(self, message):
         """采集中断必须看得见：读数停在最后一次成功值而不加提示，等于谎报正常。"""

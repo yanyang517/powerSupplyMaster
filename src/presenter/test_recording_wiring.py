@@ -42,6 +42,8 @@ class RecordingView:
         self.ui = StubUI(port)
         self.voltages = []
         self.currents = []
+        self.voltage_times = []
+        self.current_times = []
         self.recording_states = []
         self.error_messages = []
         self.connection_states = []
@@ -50,11 +52,13 @@ class RecordingView:
     def show(self):
         pass
 
-    def update_voltage(self, value):
+    def update_voltage(self, value, sampled_at_ms=None):
         self.voltages.append(value)
+        self.voltage_times.append(sampled_at_ms)
 
-    def update_current(self, value):
+    def update_current(self, value, sampled_at_ms=None):
         self.currents.append(value)
+        self.current_times.append(sampled_at_ms)
 
     def update_device_id(self, value):
         pass
@@ -293,8 +297,13 @@ class TestSamplingIsUntouched:
         on_model = CountingModel()
         on = make(tmp_path / "second", monkeypatch, model=on_model, enabled=True)
         connect(on, cycles=5)
+
+        assert on.view.voltage_times == on.view.current_times
+        assert all(isinstance(value, int) and value > 0 for value in on.view.voltage_times)
         disconnect(on)
 
+        rows = read_rows(tmp_path / "second", only_csv(tmp_path / "second"))
+        assert [int(row[0]) for row in rows[1:]] == on.view.voltage_times
         assert off_model.voltage_calls == off_model.current_calls == on_model.voltage_calls
         assert on_model.voltage_calls == on_model.current_calls
 

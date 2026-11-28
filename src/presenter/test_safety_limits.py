@@ -49,10 +49,10 @@ class FakeView:
     def update_setting_error(self, error):
         self.errors.append(error)
 
-    def update_voltage(self, value):
+    def update_voltage(self, value, sampled_at_ms=None):
         pass
 
-    def update_current(self, value):
+    def update_current(self, value, sampled_at_ms=None):
         pass
 
     def update_connection_state(self, connected, port=None):

@@ -361,11 +361,12 @@ class Presenter(QObject):
         self.view.update_recording_state()
         return entry
 
-    def _record_pair(self, voltage, current) -> None:
+    def _record_pair(self, voltage, current, sampled_at_ms: int | None = None) -> None:
         if self._recorder is None or not self._recorder.active:
             return
         # 时间戳在成对读数都到手之后才取：先取会把串口往返耗时算进采样间隔。
-        self._recorder.on_sample(int(time.time() * 1000), voltage, current)
+        sampled_at_ms = int(time.time() * 1000) if sampled_at_ms is None else sampled_at_ms
+        self._recorder.on_sample(sampled_at_ms, voltage, current)
         if not self._recorder.active:
             self._note_recording_error(self._recorder.failure_reason)
         self.view.update_recording_state()
@@ -481,9 +482,10 @@ class Presenter(QObject):
                 self._sample_failures = 0
                 logger.info(f"{voltage=}, {current=}")
                 # 记录与显示共用这一次采集：绝不为落盘多问设备一句。
-                self._record_pair(voltage, current)
-                self.view.update_voltage(voltage)
-                self.view.update_current(current)
+                sampled_at_ms = int(time.time() * 1000)
+                self._record_pair(voltage, current, sampled_at_ms)
+                self.view.update_voltage(voltage, sampled_at_ms=sampled_at_ms)
+                self.view.update_current(current, sampled_at_ms=sampled_at_ms)
                 await asyncio.sleep(SAMPLE_INTERVAL_SECONDS)
         except asyncio.CancelledError:
             logger.info("Refresh voltage current task cancelled.")
