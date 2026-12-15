@@ -22,6 +22,12 @@ import version
 from .access_panel import AccessPanel
 from .dark_dial import DarkDial
 from .floating_window import FloatingWindow
+from .floating_settings import (
+    FloatingSettings,
+    clamp_opacity_percent,
+    load_settings as load_floating_settings,
+    save_settings as save_floating_settings,
+)
 from .live_chart_view import LiveChartView
 from .record_panel import RecordPanel
 from .theme import tokens
@@ -77,7 +83,13 @@ class MainWindow(QMainWindow):
         self.floating_window = FloatingWindow()
         self.floating_window.request_show_main.connect(self._show_main_window)
         self.floating_window.request_output_toggle.connect(self.toggle_output)
-        self.floating_window.show()
+        self.floating_window.request_hide.connect(self._on_floating_hide_requested)
+        # 先恢复状态再接线：启动不应触发一次回写，也不该闪一下本应隐藏的悬浮窗。
+        self._restore_floating_settings()
+        self.ui.opacity_slider.valueChanged.connect(self.on_opacity_changed)
+        self.ui.groupBox_5.toggled.connect(self._on_floating_visibility_toggled)
+        if self.ui.groupBox_5.isChecked():
+            self.floating_window.show()
 
     def setupUi(self):
         self.ui.setupUi(self)
@@ -355,6 +367,64 @@ class MainWindow(QMainWindow):
             checkbox.setChecked(not checked)
         finally:
             checkbox.blockSignals(False)
+
+    def _restore_floating_settings(self) -> None:
+        """启动时把持久化状态落到勾选框、透明度控件与悬浮窗。"""
+        settings = load_floating_settings()
+        percent = clamp_opacity_percent(settings.opacity_percent)
+        # 先设值再接线：初始化不应触发一次回写，也不该让静态默认值抢占。
+        self.ui.opacity_slider.setValue(percent)
+        self._render_opacity_value(percent)
+        self.floating_window.update_transparency(percent)
+        self.ui.groupBox_5.setChecked(settings.visible)
+
+    def _render_opacity_value(self, percent: int) -> None:
+        """滑条本身不显示读数，旁边的标签是唯一数值反馈。"""
+        self.ui.opacity_value_label.setText(f"{percent}%")
+
+    def _save_floating_settings(self) -> None:
+        """两个控件共用一次落盘：改透明度不能把显示状态写回默认值。"""
+        save_floating_settings(FloatingSettings(
+            opacity_percent=clamp_opacity_percent(self.ui.opacity_slider.value()),
+            visible=self.ui.groupBox_5.isChecked(),
+        ))
+
+    @Slot(bool)
+    def _on_floating_visibility_toggled(self, visible: bool) -> None:
+        """设置页的勾选框是显示状态的单一入口。"""
+        if visible:
+            self.floating_window.show()
+        else:
+            self.floating_window.hide()
+        self._save_floating_settings()
+
+    def _on_floating_hide_requested(self) -> None:
+        """右键菜单的隐藏动作也要回写勾选框，否则界面会谎报显示中。"""
+        checkbox = self.ui.groupBox_5
+        if not checkbox.isChecked():
+            return
+        checkbox.blockSignals(True)
+        try:
+            checkbox.setChecked(False)
+        finally:
+            checkbox.blockSignals(False)
+        self.floating_window.hide()
+        self._save_floating_settings()
+
+    @Slot(int)
+    def on_opacity_changed(self, value: int) -> None:
+        """透明度控件是单一入口：改窗口、落盘两件事一起做。"""
+        percent = clamp_opacity_percent(value)
+        # 越界值（比如直接调槽）要同步回控件，否则落盘读到的还是旧值。
+        if self.ui.opacity_slider.value() != percent:
+            self.ui.opacity_slider.blockSignals(True)
+            try:
+                self.ui.opacity_slider.setValue(percent)
+            finally:
+                self.ui.opacity_slider.blockSignals(False)
+        self._render_opacity_value(percent)
+        self.floating_window.update_transparency(percent)
+        self._save_floating_settings()
 
     def connect_signal_slots(self):
 

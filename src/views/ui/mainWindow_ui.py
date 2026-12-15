@@ -21,12 +21,18 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QSpacerItem,
-    QSpinBox,
     QStatusBar,
     QTabWidget,
     QVBoxLayout,
     QWidget,
+)
+
+from ..floating_settings import (
+    DEFAULT_OPACITY_PERCENT,
+    MAX_OPACITY_PERCENT,
+    MIN_OPACITY_PERCENT,
 )
 
 
@@ -318,108 +324,48 @@ class Ui_MainWindow:
         self.verticalLayout_8.setObjectName("verticalLayout_8")
         self.verticalLayout_8.setContentsMargins(12, 12, 12, 12)
         self.verticalLayout_8.setSpacing(8)
+
         self.groupBox_5 = QGroupBox(self.tab_floating)
         self.groupBox_5.setObjectName("groupBox_5")
         self.groupBox_5.setCheckable(True)
-        self.groupBox_5.setChecked(False)
-        self.verticalLayout_9 = QVBoxLayout(self.groupBox_5)
-        self.verticalLayout_9.setObjectName("verticalLayout_9")
-        self.verticalLayout_9.setContentsMargins(8, 8, 8, 8)
-        self.verticalLayout_9.setSpacing(8)
-
-        self.horizontalLayout_9 = QHBoxLayout()
-        self.horizontalLayout_9.setObjectName("horizontalLayout_9")
-        self.horizontalLayout_9.setContentsMargins(0, 0, 0, 0)
-        self.horizontalLayout_9.setSpacing(8)
-        self.groupBox_6 = QGroupBox(self.groupBox_5)
-        self.groupBox_6.setObjectName("groupBox_6")
-        self.formLayout_7 = QFormLayout(self.groupBox_6)
-        self.formLayout_7.setObjectName("formLayout_7")
-        self.formLayout_7.setContentsMargins(8, 8, 8, 8)
-        self.formLayout_7.setSpacing(8)
-        self.label_6 = QLabel(self.groupBox_6)
-        self.label_6.setObjectName("label_6")
-        self.formLayout_7.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_6)
-        self.label_10 = QLabel(self.groupBox_6)
-        self.label_10.setObjectName("label_10")
-        self.formLayout_7.setWidget(1, QFormLayout.ItemRole.LabelRole, self.label_10)
-        self.pushButton_4 = QPushButton(self.groupBox_6)
-        self.pushButton_4.setObjectName("pushButton_4")
-        self.formLayout_7.setWidget(1, QFormLayout.ItemRole.FieldRole, self.pushButton_4)
-        self.pushButton_8 = QPushButton(self.groupBox_6)
-        self.pushButton_8.setObjectName("pushButton_8")
-        self.formLayout_7.setWidget(0, QFormLayout.ItemRole.FieldRole, self.pushButton_8)
-        self.horizontalLayout_9.addWidget(self.groupBox_6, 1)
-
-        self.groupBox_7 = QGroupBox(self.groupBox_5)
-        self.groupBox_7.setObjectName("groupBox_7")
-        self.formLayout_9 = QFormLayout(self.groupBox_7)
-        self.formLayout_9.setObjectName("formLayout_9")
-        self.formLayout_9.setContentsMargins(8, 8, 8, 8)
-        self.formLayout_9.setSpacing(8)
-        self.label_15 = QLabel(self.groupBox_7)
-        self.label_15.setObjectName("label_15")
-        self.formLayout_9.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_15)
-        self.label_16 = QLabel(self.groupBox_7)
-        self.label_16.setObjectName("label_16")
-        self.formLayout_9.setWidget(1, QFormLayout.ItemRole.LabelRole, self.label_16)
-        self.pushButton_6 = QPushButton(self.groupBox_7)
-        self.pushButton_6.setObjectName("pushButton_6")
-        self.formLayout_9.setWidget(1, QFormLayout.ItemRole.FieldRole, self.pushButton_6)
-        self.pushButton_5 = QPushButton(self.groupBox_7)
-        self.pushButton_5.setObjectName("pushButton_5")
-        self.formLayout_9.setWidget(0, QFormLayout.ItemRole.FieldRole, self.pushButton_5)
-        self.horizontalLayout_9.addWidget(self.groupBox_7, 1)
-        self.verticalLayout_9.addLayout(self.horizontalLayout_9)
-
-        self.horizontalLayout_10 = QHBoxLayout()
-        self.horizontalLayout_10.setObjectName("horizontalLayout_10")
-        self.horizontalLayout_10.setContentsMargins(0, 0, 0, 0)
-        self.horizontalLayout_10.setSpacing(8)
-        self.verticalLayout = QVBoxLayout()
-        self.verticalLayout.setObjectName("verticalLayout")
-        self.verticalLayout.setContentsMargins(0, 0, 0, 0)
-        self.verticalLayout.setSpacing(8)
-        self.formLayout_8 = QFormLayout()
+        # 勾选 = 显示悬浮窗；启动时真实状态由持久化配置覆盖。
+        # 未勾选时 QGroupBox 会禁用透明度控件，这与"悬浮窗不可见"一致。
+        self.groupBox_5.setChecked(True)
+        self.formLayout_8 = QFormLayout(self.groupBox_5)
         self.formLayout_8.setObjectName("formLayout_8")
-        self.formLayout_8.setContentsMargins(0, 0, 0, 0)
+        self.formLayout_8.setContentsMargins(8, 8, 8, 8)
         self.formLayout_8.setSpacing(8)
+
         self.label_17 = QLabel(self.groupBox_5)
         self.label_17.setObjectName("label_17")
         self.formLayout_8.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_17)
-        self.spinBox = QSpinBox(self.groupBox_5)
-        self.spinBox.setObjectName("spinBox")
-        self.spinBox.setAlignment(
-            Qt.AlignmentFlag.AlignRight
-            | Qt.AlignmentFlag.AlignTrailing
-            | Qt.AlignmentFlag.AlignVCenter
-        )
-        self.spinBox.setMaximum(100)
-        self.spinBox.setStepType(QAbstractSpinBox.StepType.DefaultStepType)
-        self.spinBox.setValue(10)
-        self.formLayout_8.setWidget(0, QFormLayout.ItemRole.FieldRole, self.spinBox)
-        self.verticalLayout.addLayout(self.formLayout_8)
 
-        self.formLayout_5 = QFormLayout()
-        self.formLayout_5.setObjectName("formLayout_5")
-        self.formLayout_5.setContentsMargins(0, 0, 0, 0)
-        self.formLayout_5.setSpacing(8)
-        self.label_18 = QLabel(self.groupBox_5)
-        self.label_18.setObjectName("label_18")
-        self.formLayout_5.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_18)
-        self.pushButton_7 = QPushButton(self.groupBox_5)
-        self.pushButton_7.setObjectName("pushButton_7")
-        self.formLayout_5.setWidget(0, QFormLayout.ItemRole.FieldRole, self.pushButton_7)
-        self.verticalLayout.addLayout(self.formLayout_5)
-        self.horizontalLayout_10.addLayout(self.verticalLayout)
-        self.horizontalSpacer_3 = QSpacerItem(
-            40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
+        # 滑条负责调，右侧标签负责读数；QFormLayout 的 field 位放一个组合布局。
+        self.horizontalLayout_opacity = QHBoxLayout()
+        self.horizontalLayout_opacity.setObjectName("horizontalLayout_opacity")
+        self.horizontalLayout_opacity.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_opacity.setSpacing(8)
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal, self.groupBox_5)
+        self.opacity_slider.setObjectName("opacity_slider")
+        # 与 FloatingWindow 的初始透明度同源；下限避免窗口透明到点不中。
+        self.opacity_slider.setRange(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT)
+        self.opacity_slider.setSingleStep(5)
+        self.opacity_slider.setPageStep(10)
+        self.opacity_slider.setValue(DEFAULT_OPACITY_PERCENT)
+        self.horizontalLayout_opacity.addWidget(self.opacity_slider, 1)
+        self.opacity_value_label = QLabel(self.groupBox_5)
+        self.opacity_value_label.setObjectName("opacity_value_label")
+        self.opacity_value_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         )
-        self.horizontalLayout_10.addItem(self.horizontalSpacer_3)
-        self.horizontalLayout_10.setStretch(0, 0)
-        self.horizontalLayout_10.setStretch(1, 1)
-        self.verticalLayout_9.addLayout(self.horizontalLayout_10)
-        self.verticalLayout_8.addWidget(self.groupBox_5, 1)
+        self.opacity_value_label.setMinimumWidth(40)
+        self.horizontalLayout_opacity.addWidget(self.opacity_value_label, 0)
+        self.formLayout_8.setLayout(
+            0, QFormLayout.ItemRole.FieldRole, self.horizontalLayout_opacity
+        )
+
+        self.verticalLayout_8.addWidget(self.groupBox_5)
+        self.verticalLayout_8.addStretch(1)
         self.tabWidget.addTab(self.tab_floating, "")
 
     def _build_about_tab(self):
@@ -463,21 +409,11 @@ class Ui_MainWindow:
         self.groupBox_9.setTitle(translate("在线的客户端"))
         self.groupBox_10.setTitle(translate("客户端管理"))
         self.tabWidget.setTabText(self.tabWidget.indexOf(self.tab_client), translate("客户端"))
-        self.groupBox_5.setTitle(translate("传统悬浮窗"))
-        self.groupBox_6.setTitle(translate("电压"))
-        self.label_6.setText(translate("字体设置"))
-        self.label_10.setText(translate("颜色设置"))
-        self.pushButton_4.setText(translate("颜色"))
-        self.pushButton_8.setText(translate("字体"))
-        self.groupBox_7.setTitle(translate("电流"))
-        self.label_15.setText(translate("字体设置"))
-        self.label_16.setText(translate("颜色设置"))
-        self.pushButton_6.setText(translate("颜色"))
-        self.pushButton_5.setText(translate("字体"))
-        self.label_17.setText(translate("透明度   "))
-        self.spinBox.setSuffix(translate("%"))
-        self.label_18.setText(translate("背景颜色"))
-        self.pushButton_7.setText(translate("颜色"))
+        self.groupBox_5.setTitle(translate("显示悬浮窗"))
+        self.groupBox_5.setToolTip(translate("勾选显示置顶悬浮窗；取消勾选则隐藏悬浮窗"))
+        self.label_17.setText(translate("透明度"))
+        self.opacity_slider.setToolTip(translate("调整悬浮窗整体不透明度，数值越大越不透明"))
+        self.opacity_value_label.setText(f"{self.opacity_slider.value()}%")
         self.tabWidget.setTabText(
             self.tabWidget.indexOf(self.tab_floating), translate("悬浮窗")
         )

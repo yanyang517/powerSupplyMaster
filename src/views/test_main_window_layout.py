@@ -3,9 +3,10 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QMargins, QPoint
+from PySide6.QtCore import QMargins, Qt
 from PySide6.QtWidgets import QApplication, QSizePolicy
 
+from . import floating_settings as fs
 from .main_window import MainWindow
 
 
@@ -51,6 +52,18 @@ def window(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(
         "views.window_geometry.geometry_file_path",
         lambda *args, **kwargs: tmp_path / "window_geometry.json",
+    )
+    monkeypatch.setattr(
+        "views.floating_settings.settings_file_path",
+        lambda *args, **kwargs: tmp_path / "floating_window.json",
+    )
+    monkeypatch.setattr(
+        "views.main_window.load_floating_settings",
+        lambda *args, **kwargs: fs.load_settings(tmp_path / "floating_window.json"),
+    )
+    monkeypatch.setattr(
+        "views.main_window.save_floating_settings",
+        lambda settings, *args, **kwargs: fs.save_settings(settings, tmp_path / "floating_window.json"),
     )
     win = MainWindow(StubPresenter())
     win.resize(591, 622)
@@ -177,45 +190,41 @@ def test_wave_charts_share_space_and_grow_with_window(window, qapp):
     assert window.ui.tab_wave.rect().contains(group.geometry())
 
 
-def test_floating_settings_layout_stays_grouped_and_checkable(window, qapp):
+def test_floating_settings_exposes_only_opacity_control(window, qapp):
     tabs = window.ui.tabWidget
     tabs.setCurrentWidget(window.ui.tab_floating)
     group = window.ui.groupBox_5
-    voltage = window.ui.groupBox_6
-    current = window.ui.groupBox_7
     assert group.isCheckable()
-    assert not group.isChecked()
-    assert window.ui.verticalLayout_8.stretch(0) == 1
-    assert window.ui.verticalLayout_9.contentsMargins() == QMargins(8, 8, 8, 8)
-    assert window.ui.verticalLayout_9.spacing() == 8
-    assert window.ui.horizontalLayout_9.stretch(0) == 1
-    assert window.ui.horizontalLayout_9.stretch(1) == 1
-    assert window.ui.horizontalLayout_10.contentsMargins() == QMargins(0, 0, 0, 0)
+    assert group.title() == "显示悬浮窗"
+    # 默认显示：勾选框同时是显示开关，未勾选时透明度控件一起禁用。
+    assert group.isChecked()
+    assert window.ui.formLayout_8.contentsMargins() == QMargins(8, 8, 8, 8)
+    assert window.ui.formLayout_8.spacing() == 8
+
+    # 字体 / 颜色 / 背景色等死控件已从界面移除。
+    for removed in ("groupBox_6", "groupBox_7", "pushButton_4", "pushButton_5",
+                    "pushButton_6", "pushButton_7", "pushButton_8", "label_18"):
+        assert not hasattr(window.ui, removed), removed
+
+    slider = window.ui.opacity_slider
+    assert slider.orientation() == Qt.Orientation.Horizontal
+    assert slider.minimum() == 10
+    assert slider.maximum() == 100
+    assert window.ui.opacity_value_label.text().endswith("%")
+    assert window.ui.horizontalLayout_opacity.count() == 2
 
     for width, height in ((591, 622), (1000, 700)):
         window.resize(width, height)
         qapp.processEvents()
         qapp.processEvents()
-        assert group.rect().contains(voltage.geometry())
-        assert group.rect().contains(current.geometry())
-        assert abs(voltage.width() - current.width()) <= 2
-        assert voltage.geometry().right() <= current.geometry().left()
-        assert voltage.height() > 0 and current.height() > 0
-        general_origin = window.ui.label_17.mapTo(group, QPoint(0, 0))
-        assert general_origin.x() == voltage.x()
-        assert general_origin.y() >= max(voltage.geometry().bottom(), current.geometry().bottom())
-        for widget in (
-            window.ui.label_17,
-            window.ui.spinBox,
-            window.ui.label_18,
-            window.ui.pushButton_7,
-        ):
+        for widget in (window.ui.label_17, slider, window.ui.opacity_value_label):
             assert group.rect().contains(widget.geometry())
+        assert slider.width() > window.ui.opacity_value_label.width()
 
-    group.setChecked(True)
-    assert group.isChecked()
     group.setChecked(False)
     assert not group.isChecked()
+    group.setChecked(True)
+    assert group.isChecked()
 
 
 def _open_record_page(window, qapp, width, height):
