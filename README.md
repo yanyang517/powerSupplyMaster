@@ -109,7 +109,7 @@ python src/app.py
 
 帧格式：`uint32 大端长度 | UTF-8 JSON`，一问一答，端口 **18888**。
 
-请求字段：`type`（判别字段）、`request_id`、`timestamp`，以及各命令的专属参数。支持的 type 包括 `echo`、`login`/`logout`、`open_device`/`close_device`、`set_voltage`、`set_current`、`set_on_off`、`voltage_query`、`current_query`、`on_off_query`、`device_id_query`、`setting_query`（响应含生效限值与上位机版本）。契约定义见 [src/server/protocal/protocal.py](src/server/protocal/protocal.py)，客户端示例见 [src/server/test_client.py](src/server/test_client.py)。
+请求字段：`type`（判别字段）、`request_id`、`timestamp`，以及各命令的专属参数。支持的 type 包括 `echo`、`login`/`logout`、`open_device`/`close_device`、`set_voltage`、`set_current`、`set_on_off`、`voltage_query`、`current_query`、`on_off_query`、`device_id_query`、`setting_query`（响应含生效限值与上位机版本）。契约定义见 [src/server/protocal/protocal.py](src/server/protocal/protocal.py)，协议集成测试见 [src/server/test_client.py](src/server/test_client.py)。面向其他 Python 项目的客户端接入见 [doc/client_integration_guide.md](doc/client_integration_guide.md) 与可直接运行的 [examples/psu_client_example.py](examples/psu_client_example.py)。
 
 ## 打包 Windows 可执行文件
 
@@ -133,8 +133,9 @@ src/
 ├── mcp_server/         # 桥的线上协议回归测试（桥代码已迁至 packages/psu-mcp）
 └── update/             # 新版本探测：清单解析、比较、状态、调度
 update/latest.json      # 对外公告的发布清单（Gitee 与 GitHub 同源）
-doc/                    # 架构文档、MCP 接入指南
+doc/                    # 架构文档、MCP/客户端接入指南
 scripts/                # PyInstaller 打包脚本、清单生成与校验
+examples/               # 第三方项目接入示例脚本
 ```
 
 ## 日志与排障
