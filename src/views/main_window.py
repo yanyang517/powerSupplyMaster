@@ -22,6 +22,12 @@ import version
 from .access_panel import AccessPanel
 from .dark_dial import DarkDial
 from .floating_window import FloatingWindow
+from .floating_settings import (
+    FloatingSettings,
+    clamp_opacity_percent,
+    load_settings as load_floating_settings,
+    save_settings as save_floating_settings,
+)
 from .live_chart_view import LiveChartView
 from .record_panel import RecordPanel
 from .theme import tokens
@@ -77,6 +83,8 @@ class MainWindow(QMainWindow):
         self.floating_window = FloatingWindow()
         self.floating_window.request_show_main.connect(self._show_main_window)
         self.floating_window.request_output_toggle.connect(self.toggle_output)
+        self._restore_floating_opacity()
+        self.ui.spinBox.valueChanged.connect(self.on_opacity_changed)
         self.floating_window.show()
 
     def setupUi(self):
@@ -355,6 +363,21 @@ class MainWindow(QMainWindow):
             checkbox.setChecked(not checked)
         finally:
             checkbox.blockSignals(False)
+
+    def _restore_floating_opacity(self) -> None:
+        """启动时把持久化的透明度同时落到控件与悬浮窗，避免两者默认值不一致。"""
+        settings = load_floating_settings()
+        percent = clamp_opacity_percent(settings.opacity_percent)
+        # 先设值再接线：初始化不应触发一次回写，也不该让 spinBox 的静态默认值抢占。
+        self.ui.spinBox.setValue(percent)
+        self.floating_window.update_transparency(percent)
+
+    @Slot(int)
+    def on_opacity_changed(self, value: int) -> None:
+        """透明度控件是单一入口：改窗口、落盘两件事一起做。"""
+        percent = clamp_opacity_percent(value)
+        self.floating_window.update_transparency(percent)
+        save_floating_settings(FloatingSettings(opacity_percent=percent))
 
     def connect_signal_slots(self):
 
