@@ -68,11 +68,33 @@ def test_clamp_and_validation(tmp_path):
 
 def test_save_round_trip_and_atomic_file(tmp_path):
     path = tmp_path / "floating_window.json"
-    assert fs.save_settings(fs.FloatingSettings(opacity_percent=73), path)
+    assert fs.save_settings(fs.FloatingSettings(opacity_percent=73, visible=False), path)
     document = json.loads(path.read_text(encoding="utf-8"))
-    assert document == {"version": fs.SCHEMA_VERSION, "opacity_percent": 73}
-    assert fs.load_settings(path).opacity_percent == 73
+    assert document == {
+        "version": fs.SCHEMA_VERSION,
+        "opacity_percent": 73,
+        "visible": False,
+    }
+    loaded = fs.load_settings(path)
+    assert loaded.opacity_percent == 73
+    assert loaded.visible is False
     assert not (tmp_path / "floating_window.json.tmp").exists()
+
+
+def test_visibility_defaults_true_and_rejects_non_bool(tmp_path):
+    path = tmp_path / "floating_window.json"
+    # 旧配置只有透明度：缺字段应视为显示，不能被误判成隐藏。
+    path.write_text(json.dumps({
+        "version": fs.SCHEMA_VERSION, "opacity_percent": 80,
+    }), encoding="utf-8")
+    assert fs.load_settings(path).visible is True
+
+    for raw in ("false", 0, 1, [], True, False):
+        path.write_text(json.dumps({
+            "version": fs.SCHEMA_VERSION, "opacity_percent": 80, "visible": raw,
+        }), encoding="utf-8")
+        expected = raw if isinstance(raw, bool) else fs.DEFAULT_VISIBLE
+        assert fs.load_settings(path).visible is expected
 
 
 # --- MainWindow wiring -----------------------------------------------------
@@ -114,3 +136,54 @@ def test_spinbox_change_updates_window_and_persists(window, settings_path, qapp)
     window.on_opacity_changed(200)
     assert window.floating_window.windowOpacity() == pytest.approx(1.0, abs=0.003)
     assert fs.load_settings(settings_path).opacity_percent == fs.MAX_OPACITY_PERCENT
+
+
+def test_startup_respects_saved_hidden_state(window, settings_path, qapp):
+    settings_path.write_text(json.dumps({
+        "version": fs.SCHEMA_VERSION, "opacity_percent": 70, "visible": False,
+    }), encoding="utf-8")
+    window.close()
+    win = MainWindow(StubPresenter())
+    try:
+        qapp.processEvents()
+        assert not win.ui.groupBox_5.isChecked()
+        assert not win.floating_window.isVisible()
+        assert win.ui.spinBox.value() == 70
+    finally:
+        win.floating_window.close()
+        win.close()
+
+
+def test_checkbox_controls_visibility_and_persists(window, settings_path, qapp):
+    checkbox = window.ui.groupBox_5
+    assert checkbox.isChecked()
+    assert window.floating_window.isVisible()
+
+    checkbox.setChecked(False)
+    qapp.processEvents()
+    assert not window.floating_window.isVisible()
+    saved = fs.load_settings(settings_path)
+    assert saved.visible is False
+    assert saved.opacity_percent == window.ui.spinBox.value()
+
+    checkbox.setChecked(True)
+    qapp.processEvents()
+    assert window.floating_window.isVisible()
+    assert fs.load_settings(settings_path).visible is True
+
+
+def test_opacity_change_preserves_hidden_state(window, settings_path):
+    window.ui.groupBox_5.setChecked(False)
+    # 隐藏时透明度控件被 QGroupBox 禁用，这里直接走槽模拟用户改值。
+    window.on_opacity_changed(55)
+    saved = fs.load_settings(settings_path)
+    assert saved.opacity_percent == 55
+    assert saved.visible is False
+
+
+def test_context_menu_hide_syncs_checkbox(window, settings_path, qapp):
+    window.floating_window.buildContextMenu().actions()[2].trigger()
+    qapp.processEvents()
+    assert not window.ui.groupBox_5.isChecked()
+    assert not window.floating_window.isVisible()
+    assert fs.load_settings(settings_path).visible is False

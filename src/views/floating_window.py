@@ -18,6 +18,9 @@ class FloatingWindow(QMainWindow):
     # 悬浮窗不持有 presenter，也不反向找主窗口：动作交给宿主接线，和 doubleClicked 同一套路。
     request_show_main = Signal()
     request_output_toggle = Signal()
+    # 右键"隐藏悬浮窗"走宿主，由设置页的勾选框统一落状态与持久化；
+    # 直接 close() 会让勾选框停留在"已勾选"而窗口其实不在。
+    request_hide = Signal()
 
     def __init__(self):
         super().__init__(flags=Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint)
@@ -147,7 +150,7 @@ class FloatingWindow(QMainWindow):
         for text, glyph, handler in (
             ("显示主窗口", "tabler/window", self._ask_show_main),
             (output_text, "tabler/power", self._ask_output_toggle),
-            ("隐藏悬浮窗", "tabler/eye-off", self.close),
+            ("隐藏悬浮窗", "tabler/eye-off", self._ask_hide),
         ):
             action = menu.addAction(icons.icon(glyph, "text", 16), text)
             if handler == self._ask_output_toggle:
@@ -163,6 +166,9 @@ class FloatingWindow(QMainWindow):
 
     def _ask_output_toggle(self):
         self.request_output_toggle.emit()
+
+    def _ask_hide(self):
+        self.request_hide.emit()
 
     @Slot(int)
     def update_transparency(self, value: int):

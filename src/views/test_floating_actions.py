@@ -6,6 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication
 
+from . import floating_settings as fs
 from .main_window import MainWindow
 
 
@@ -54,6 +55,18 @@ def window(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(
         "views.window_geometry.geometry_file_path",
         lambda *a, **k: tmp_path / "window_geometry.json",
+    )
+    monkeypatch.setattr(
+        "views.floating_settings.settings_file_path",
+        lambda *a, **k: tmp_path / "floating_window.json",
+    )
+    monkeypatch.setattr(
+        "views.main_window.load_floating_settings",
+        lambda *a, **k: fs.load_settings(tmp_path / "floating_window.json"),
+    )
+    monkeypatch.setattr(
+        "views.main_window.save_floating_settings",
+        lambda settings, *a, **k: fs.save_settings(settings, tmp_path / "floating_window.json"),
     )
     win = MainWindow(RecordingPresenter())
     yield win
@@ -119,16 +132,16 @@ def test_show_main_action_emits_only_its_own_signal(window, monkeypatch):
     assert window.presenter.output_toggles == 0
 
 
-def test_hide_action_closes_only_the_floating_window(window, monkeypatch):
-    closed = []
-    monkeypatch.setattr(window.floating_window, "close", lambda *a: closed.append(True))
+def test_hide_action_only_unchecks_the_visibility_control(window, monkeypatch):
     fired = []
     window.floating_window.request_show_main.connect(lambda: fired.append("show_main"))
     window.floating_window.request_output_toggle.connect(lambda: fired.append("output"))
 
     window.floating_window.buildContextMenu().actions()[2].trigger()
 
-    assert closed == [True]
+    # 菜单不直接 close：交回勾选框统一隐藏 + 落盘，避免勾选状态谎报。
+    assert not window.ui.groupBox_5.isChecked()
+    assert not window.floating_window.isVisible()
     assert fired == []
     assert window.presenter.output_toggles == 0
 

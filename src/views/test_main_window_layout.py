@@ -195,7 +195,8 @@ def test_floating_settings_exposes_only_opacity_control(window, qapp):
     tabs.setCurrentWidget(window.ui.tab_floating)
     group = window.ui.groupBox_5
     assert group.isCheckable()
-    # 默认勾选，否则 QGroupBox 会禁用透明度控件，用户无法调整。
+    assert group.title() == "显示悬浮窗"
+    # 默认显示：勾选框同时是显示开关，未勾选时透明度控件一起禁用。
     assert group.isChecked()
     assert window.ui.formLayout_8.contentsMargins() == QMargins(8, 8, 8, 8)
     assert window.ui.formLayout_8.spacing() == 8

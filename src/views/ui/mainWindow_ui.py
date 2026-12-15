@@ -328,7 +328,8 @@ class Ui_MainWindow:
         self.groupBox_5 = QGroupBox(self.tab_floating)
         self.groupBox_5.setObjectName("groupBox_5")
         self.groupBox_5.setCheckable(True)
-        # 默认勾选：QGroupBox 未勾选会禁用全部子控件，透明度就调不了。
+        # 勾选 = 显示悬浮窗；启动时真实状态由持久化配置覆盖。
+        # 未勾选时 QGroupBox 会禁用透明度控件，这与"悬浮窗不可见"一致。
         self.groupBox_5.setChecked(True)
         self.formLayout_8 = QFormLayout(self.groupBox_5)
         self.formLayout_8.setObjectName("formLayout_8")
@@ -397,7 +398,8 @@ class Ui_MainWindow:
         self.groupBox_9.setTitle(translate("在线的客户端"))
         self.groupBox_10.setTitle(translate("客户端管理"))
         self.tabWidget.setTabText(self.tabWidget.indexOf(self.tab_client), translate("客户端"))
-        self.groupBox_5.setTitle(translate("悬浮窗设置"))
+        self.groupBox_5.setTitle(translate("显示悬浮窗"))
+        self.groupBox_5.setToolTip(translate("勾选显示置顶悬浮窗；取消勾选则隐藏悬浮窗"))
         self.label_17.setText(translate("透明度"))
         self.spinBox.setSuffix(translate("%"))
         self.spinBox.setToolTip(translate("调整悬浮窗整体不透明度，数值越大越不透明"))

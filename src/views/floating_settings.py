@@ -1,4 +1,4 @@
-"""Persist the floating window's opacity preference.
+"""Persist the floating window's visibility and opacity preferences.
 
 Follows the same on-disk pattern as ``window_geometry.py`` and
 ``serial_port_settings.py``: a versioned JSON file, atomic replace, and a safe
@@ -24,11 +24,15 @@ SETTINGS_FILE_NAME = "floating_window.json"
 DEFAULT_OPACITY_PERCENT = 92
 MIN_OPACITY_PERCENT = 10
 MAX_OPACITY_PERCENT = 100
+# Hidden state must survive restarts, otherwise a user who turned the window off
+# gets it back on the next launch.
+DEFAULT_VISIBLE = True
 
 
 @dataclass(frozen=True)
 class FloatingSettings:
     opacity_percent: int = DEFAULT_OPACITY_PERCENT
+    visible: bool = DEFAULT_VISIBLE
 
 
 def settings_file_path(module_file: str = __file__) -> Path:
@@ -47,7 +51,7 @@ def clamp_opacity_percent(value) -> int:
 
 
 def load_settings(path: Path | None = None) -> FloatingSettings:
-    """Read the opacity preference; missing or invalid content yields defaults."""
+    """Read both preferences; missing or invalid fields fall back to defaults."""
     path = Path(path) if path is not None else settings_file_path()
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -65,17 +69,29 @@ def load_settings(path: Path | None = None) -> FloatingSettings:
                        document.get("version"), path)
         return FloatingSettings()
 
-    raw = document.get("opacity_percent")
-    if raw is None:
-        return FloatingSettings()
-    if isinstance(raw, bool) or not isinstance(raw, int):
-        logger.warning("floating window opacity_percent is not an int: %r", raw)
-        return FloatingSettings()
-    return FloatingSettings(opacity_percent=clamp_opacity_percent(raw))
+    opacity = DEFAULT_OPACITY_PERCENT
+    raw_opacity = document.get("opacity_percent")
+    if raw_opacity is None:
+        pass  # Older files only had opacity; absence is a valid default.
+    elif isinstance(raw_opacity, bool) or not isinstance(raw_opacity, int):
+        logger.warning("floating window opacity_percent is not an int: %r", raw_opacity)
+    else:
+        opacity = clamp_opacity_percent(raw_opacity)
+
+    visible = DEFAULT_VISIBLE
+    raw_visible = document.get("visible")
+    if raw_visible is None:
+        pass  # Backward compatible: files written before visibility existed.
+    elif isinstance(raw_visible, bool):
+        visible = raw_visible
+    else:
+        logger.warning("floating window visible is not a bool: %r", raw_visible)
+
+    return FloatingSettings(opacity_percent=opacity, visible=visible)
 
 
 def save_settings(settings: FloatingSettings, path: Path | None = None) -> bool:
-    """Atomically write the opacity preference; failures are logged, never raised."""
+    """Atomically write both preferences; failures are logged, never raised."""
     path = Path(path) if path is not None else settings_file_path()
     tmp = path.with_name(path.name + ".tmp")
     try:
@@ -84,6 +100,7 @@ def save_settings(settings: FloatingSettings, path: Path | None = None) -> bool:
             json.dump({
                 "version": SCHEMA_VERSION,
                 "opacity_percent": clamp_opacity_percent(settings.opacity_percent),
+                "visible": bool(settings.visible),
             }, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
         os.replace(tmp, path)
