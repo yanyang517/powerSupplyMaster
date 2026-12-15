@@ -37,8 +37,10 @@ build_time = "2026-11-21T09:30:00Z"
 ## 改版本号的动作
 
 1. 改 `src/version.py` 的 `__version__`。
-2. 同步 `update/latest.json` 的 `version`（对外公告副本，见"发布清单"一节）。
-3. 提交，合入 master 后打 tag `v<新版本>`。
+2. 同步 `update/latest.json` 的 `version` 与 `date`（对外公告副本，见"发布清单"一节）。
+3. 同步 `src/test_version.py::TestVersionDefinition::test_version_follows_three_digit_semver` 中
+   硬编码的版本三元组：该用例仍以字面量断言 `version_tuple()`，bump 时漏改会红。
+4. 提交，合入 master 后打 tag `v<新版本>`。
 
 第 2 步漏掉的后果是静默的：用户永远收不到提示而不会报错。因此 `scripts/gen_manifest.py --check` 与 release 工作流都会卡这一条。
 
@@ -46,9 +48,9 @@ build_time = "2026-11-21T09:30:00Z"
 
 一次发布按顺序走完五步，前三步在本地，第四步推主仓库，第五步交给 release 工作流：
 
-1. 一个 bump commit 同时改两处：`src/version.py` 的 `__version__` 与 `update/latest.json` 的
-   `version`（`date` 一并更新为发版日）。两处一起提交，是为了让"改了版本但忘了公告"在
-   同一个 diff 里就看得见。
+1. 一个 bump commit 同时改三处：`src/version.py` 的 `__version__`、`update/latest.json` 的
+   `version`（`date` 一并更新为发版日），以及 `src/test_version.py` 里断言版本三元组的字面量。
+   三处一起提交，是为了让"改了版本但忘了公告"或"改了真源但忘了测试期望"在同一个 diff 里就看得见。
 2. 本地闸门：`.venv\Scripts\python.exe scripts\gen_manifest.py --check`。
 3. 按项目约定用 `git merge --no-ff` 把特性分支合入 master。
 4. 在合入后的 master 上打 tag `v<新版本>`（必须等于 `tag_name()`），只推主仓库：
