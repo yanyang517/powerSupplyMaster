@@ -21,8 +21,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QSpacerItem,
-    QSpinBox,
     QStatusBar,
     QTabWidget,
     QVBoxLayout,
@@ -339,19 +339,30 @@ class Ui_MainWindow:
         self.label_17 = QLabel(self.groupBox_5)
         self.label_17.setObjectName("label_17")
         self.formLayout_8.setWidget(0, QFormLayout.ItemRole.LabelRole, self.label_17)
-        self.spinBox = QSpinBox(self.groupBox_5)
-        self.spinBox.setObjectName("spinBox")
-        self.spinBox.setAlignment(
-            Qt.AlignmentFlag.AlignRight
-            | Qt.AlignmentFlag.AlignTrailing
-            | Qt.AlignmentFlag.AlignVCenter
-        )
+
+        # 滑条负责调，右侧标签负责读数；QFormLayout 的 field 位放一个组合布局。
+        self.horizontalLayout_opacity = QHBoxLayout()
+        self.horizontalLayout_opacity.setObjectName("horizontalLayout_opacity")
+        self.horizontalLayout_opacity.setContentsMargins(0, 0, 0, 0)
+        self.horizontalLayout_opacity.setSpacing(8)
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal, self.groupBox_5)
+        self.opacity_slider.setObjectName("opacity_slider")
         # 与 FloatingWindow 的初始透明度同源；下限避免窗口透明到点不中。
-        self.spinBox.setRange(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT)
-        self.spinBox.setStepType(QAbstractSpinBox.StepType.DefaultStepType)
-        self.spinBox.setSingleStep(5)
-        self.spinBox.setValue(DEFAULT_OPACITY_PERCENT)
-        self.formLayout_8.setWidget(0, QFormLayout.ItemRole.FieldRole, self.spinBox)
+        self.opacity_slider.setRange(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT)
+        self.opacity_slider.setSingleStep(5)
+        self.opacity_slider.setPageStep(10)
+        self.opacity_slider.setValue(DEFAULT_OPACITY_PERCENT)
+        self.horizontalLayout_opacity.addWidget(self.opacity_slider, 1)
+        self.opacity_value_label = QLabel(self.groupBox_5)
+        self.opacity_value_label.setObjectName("opacity_value_label")
+        self.opacity_value_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        self.opacity_value_label.setMinimumWidth(40)
+        self.horizontalLayout_opacity.addWidget(self.opacity_value_label, 0)
+        self.formLayout_8.setLayout(
+            0, QFormLayout.ItemRole.FieldRole, self.horizontalLayout_opacity
+        )
 
         self.verticalLayout_8.addWidget(self.groupBox_5)
         self.verticalLayout_8.addStretch(1)
@@ -401,8 +412,8 @@ class Ui_MainWindow:
         self.groupBox_5.setTitle(translate("显示悬浮窗"))
         self.groupBox_5.setToolTip(translate("勾选显示置顶悬浮窗；取消勾选则隐藏悬浮窗"))
         self.label_17.setText(translate("透明度"))
-        self.spinBox.setSuffix(translate("%"))
-        self.spinBox.setToolTip(translate("调整悬浮窗整体不透明度，数值越大越不透明"))
+        self.opacity_slider.setToolTip(translate("调整悬浮窗整体不透明度，数值越大越不透明"))
+        self.opacity_value_label.setText(f"{self.opacity_slider.value()}%")
         self.tabWidget.setTabText(
             self.tabWidget.indexOf(self.tab_floating), translate("悬浮窗")
         )

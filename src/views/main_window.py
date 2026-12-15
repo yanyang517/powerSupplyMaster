@@ -86,7 +86,7 @@ class MainWindow(QMainWindow):
         self.floating_window.request_hide.connect(self._on_floating_hide_requested)
         # 先恢复状态再接线：启动不应触发一次回写，也不该闪一下本应隐藏的悬浮窗。
         self._restore_floating_settings()
-        self.ui.spinBox.valueChanged.connect(self.on_opacity_changed)
+        self.ui.opacity_slider.valueChanged.connect(self.on_opacity_changed)
         self.ui.groupBox_5.toggled.connect(self._on_floating_visibility_toggled)
         if self.ui.groupBox_5.isChecked():
             self.floating_window.show()
@@ -373,14 +373,19 @@ class MainWindow(QMainWindow):
         settings = load_floating_settings()
         percent = clamp_opacity_percent(settings.opacity_percent)
         # 先设值再接线：初始化不应触发一次回写，也不该让静态默认值抢占。
-        self.ui.spinBox.setValue(percent)
+        self.ui.opacity_slider.setValue(percent)
+        self._render_opacity_value(percent)
         self.floating_window.update_transparency(percent)
         self.ui.groupBox_5.setChecked(settings.visible)
+
+    def _render_opacity_value(self, percent: int) -> None:
+        """滑条本身不显示读数，旁边的标签是唯一数值反馈。"""
+        self.ui.opacity_value_label.setText(f"{percent}%")
 
     def _save_floating_settings(self) -> None:
         """两个控件共用一次落盘：改透明度不能把显示状态写回默认值。"""
         save_floating_settings(FloatingSettings(
-            opacity_percent=clamp_opacity_percent(self.ui.spinBox.value()),
+            opacity_percent=clamp_opacity_percent(self.ui.opacity_slider.value()),
             visible=self.ui.groupBox_5.isChecked(),
         ))
 
@@ -411,12 +416,13 @@ class MainWindow(QMainWindow):
         """透明度控件是单一入口：改窗口、落盘两件事一起做。"""
         percent = clamp_opacity_percent(value)
         # 越界值（比如直接调槽）要同步回控件，否则落盘读到的还是旧值。
-        if self.ui.spinBox.value() != percent:
-            self.ui.spinBox.blockSignals(True)
+        if self.ui.opacity_slider.value() != percent:
+            self.ui.opacity_slider.blockSignals(True)
             try:
-                self.ui.spinBox.setValue(percent)
+                self.ui.opacity_slider.setValue(percent)
             finally:
-                self.ui.spinBox.blockSignals(False)
+                self.ui.opacity_slider.blockSignals(False)
+        self._render_opacity_value(percent)
         self.floating_window.update_transparency(percent)
         self._save_floating_settings()
 

@@ -3,7 +3,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QMargins
+from PySide6.QtCore import QMargins, Qt
 from PySide6.QtWidgets import QApplication, QSizePolicy
 
 from . import floating_settings as fs
@@ -206,16 +206,20 @@ def test_floating_settings_exposes_only_opacity_control(window, qapp):
                     "pushButton_6", "pushButton_7", "pushButton_8", "label_18"):
         assert not hasattr(window.ui, removed), removed
 
-    spin = window.ui.spinBox
-    assert spin.minimum() == 10
-    assert spin.maximum() == 100
+    slider = window.ui.opacity_slider
+    assert slider.orientation() == Qt.Orientation.Horizontal
+    assert slider.minimum() == 10
+    assert slider.maximum() == 100
+    assert window.ui.opacity_value_label.text().endswith("%")
+    assert window.ui.horizontalLayout_opacity.count() == 2
 
     for width, height in ((591, 622), (1000, 700)):
         window.resize(width, height)
         qapp.processEvents()
         qapp.processEvents()
-        for widget in (window.ui.label_17, spin):
+        for widget in (window.ui.label_17, slider, window.ui.opacity_value_label):
             assert group.rect().contains(widget.geometry())
+        assert slider.width() > window.ui.opacity_value_label.width()
 
     group.setChecked(False)
     assert not group.isChecked()

@@ -119,7 +119,8 @@ def test_startup_loads_saved_opacity_into_control_and_window(window, settings_pa
     window.close()
     win = MainWindow(StubPresenter())
     try:
-        assert win.ui.spinBox.value() == 65
+        assert win.ui.opacity_slider.value() == 65
+        assert win.ui.opacity_value_label.text() == "65%"
         assert win.floating_window.windowOpacity() == pytest.approx(0.65, abs=0.003)
     finally:
         win.floating_window.close()
@@ -127,9 +128,10 @@ def test_startup_loads_saved_opacity_into_control_and_window(window, settings_pa
 
 
 def test_spinbox_change_updates_window_and_persists(window, settings_path, qapp):
-    window.ui.spinBox.setValue(48)
+    window.ui.opacity_slider.setValue(48)
     qapp.processEvents()
     assert window.floating_window.windowOpacity() == pytest.approx(0.48, abs=0.003)
+    assert window.ui.opacity_value_label.text() == "48%"
     assert fs.load_settings(settings_path).opacity_percent == 48
 
     # 越界输入（直接调用槽）被收敛到合法范围后同样落盘。
@@ -148,7 +150,7 @@ def test_startup_respects_saved_hidden_state(window, settings_path, qapp):
         qapp.processEvents()
         assert not win.ui.groupBox_5.isChecked()
         assert not win.floating_window.isVisible()
-        assert win.ui.spinBox.value() == 70
+        assert win.ui.opacity_slider.value() == 70
     finally:
         win.floating_window.close()
         win.close()
@@ -164,7 +166,7 @@ def test_checkbox_controls_visibility_and_persists(window, settings_path, qapp):
     assert not window.floating_window.isVisible()
     saved = fs.load_settings(settings_path)
     assert saved.visible is False
-    assert saved.opacity_percent == window.ui.spinBox.value()
+    assert saved.opacity_percent == window.ui.opacity_slider.value()
 
     checkbox.setChecked(True)
     qapp.processEvents()
