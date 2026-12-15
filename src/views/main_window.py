@@ -2,6 +2,7 @@ import logging
 import math
 
 from PySide6.QtWidgets import (
+    QApplication,
     QMainWindow,
     QWidget,
     QVBoxLayout,
@@ -82,8 +83,11 @@ class MainWindow(QMainWindow):
 
         self.floating_window = FloatingWindow()
         self.floating_window.request_show_main.connect(self._show_main_window)
+        # 双击悬浮窗等价于菜单里的「显示主窗口」；信号此前只有定义没有消费者。
+        self.floating_window.doubleClicked.connect(self._show_main_window)
         self.floating_window.request_output_toggle.connect(self.toggle_output)
         self.floating_window.request_hide.connect(self._on_floating_hide_requested)
+        self.floating_window.request_quit.connect(self._quit_application)
         # 先恢复状态再接线：启动不应触发一次回写，也不该闪一下本应隐藏的悬浮窗。
         self._restore_floating_settings()
         self.ui.opacity_slider.valueChanged.connect(self.on_opacity_changed)
@@ -495,6 +499,13 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def _quit_application(self):
+        """右键退出走与关窗相同的收尾，再停掉 Qt/qasync 的事件循环。"""
+        self.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
 
     def update_output_state(self, value: bool | None):
         """主窗口与悬浮窗共用的三态渲染入口。"""
