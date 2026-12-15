@@ -1,5 +1,6 @@
 """悬浮窗动态输出菜单：三态文案、禁用门控与三个动作互不串线。"""
 import os
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -83,7 +84,7 @@ def test_unknown_output_is_unavailable_and_disabled(window):
     action = menu.actions()[1]
 
     assert [item.text() for item in menu.actions()] == [
-        "显示主窗口", "输出状态不可用", "隐藏悬浮窗",
+        "显示主窗口", "输出状态不可用", "隐藏悬浮窗", "退出应用",
     ]
     assert not action.isEnabled()
     action.trigger()
@@ -117,7 +118,7 @@ def test_output_action_emits_parameterless_toggle_request(window):
 def test_every_menu_action_has_an_icon(window):
     assert [action.icon().isNull()
             for action in window.floating_window.buildContextMenu().actions()] == [
-                False, False, False,
+                False, False, False, False,
             ]
 
 
@@ -144,6 +145,68 @@ def test_hide_action_only_unchecks_the_visibility_control(window, monkeypatch):
     assert not window.floating_window.isVisible()
     assert fired == []
     assert window.presenter.output_toggles == 0
+
+
+def test_quit_action_emits_only_quit_request(window, monkeypatch):
+    # 信号在构造时已接到 _quit_application，替换槽属性不会改连接；
+    # 这里用假的 close/QApplication 接住真正的收尾，同时监听信号本身。
+    class FakeApp:
+        def __init__(self):
+            self.quit_calls = 0
+
+        def quit(self):
+            self.quit_calls += 1
+
+    fake_app = FakeApp()
+    monkeypatch.setattr(window, "close", lambda: None)
+    monkeypatch.setattr(
+        "views.main_window.QApplication",
+        SimpleNamespace(instance=lambda: fake_app),
+    )
+    fired = []
+    floating = window.floating_window
+    floating.request_quit.connect(lambda: fired.append("quit"))
+    floating.request_show_main.connect(lambda: fired.append("show_main"))
+    floating.request_output_toggle.connect(lambda: fired.append("output"))
+    floating.request_hide.connect(lambda: fired.append("hide"))
+
+    floating.buildContextMenu().actions()[3].trigger()
+
+    assert fired == ["quit"]
+    assert fake_app.quit_calls == 1
+    assert window.presenter.output_toggles == 0
+
+
+def test_double_click_shows_main_window(window, monkeypatch):
+    shown = []
+    monkeypatch.setattr(window, "_show_main_window", lambda: shown.append(True))
+
+    window.floating_window.doubleClicked.emit()
+
+    assert shown == [True]
+
+
+def test_quit_closes_window_then_stops_event_loop(window, monkeypatch):
+    closed = []
+
+    class FakeApp:
+        def __init__(self):
+            self.quit_calls = 0
+
+        def quit(self):
+            self.quit_calls += 1
+
+    fake_app = FakeApp()
+    monkeypatch.setattr(window, "close", lambda: closed.append(True))
+    monkeypatch.setattr(
+        "views.main_window.QApplication",
+        SimpleNamespace(instance=lambda: fake_app),
+    )
+
+    window._quit_application()
+
+    assert closed == [True]
+    assert fake_app.quit_calls == 1
 
 
 def test_show_main_window_unminimizes_before_raising(window, monkeypatch):
